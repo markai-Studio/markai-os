@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Va a /usr/share/polkit-1/actions/. Por defecto, nadie. La regla 50-markai-brazo.rules abre la puerta solo
+     a las personas del grupo markai-brazo sentadas delante (sesión local y activa), sin contraseña. -->
+<policyconfig>
+  <vendor>Markai Studio</vendor>
+  <action id="org.markai.brazo.usar">
+    <description>Markai: acciones del sistema</description>
+    <message>Markai quiere hacer un cambio en el sistema</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+  </action>
+  <!-- Revisión 28/11 (M-c), ENCENDIDO (verbos.TERMINAL_ROOT_CON_CONTRASENA = True): además del código, una orden de
+       administrador de la terminal pide la contraseña de la persona en la ventana del sistema, con la orden a la vista
+       (el brazo la pone en el mensaje). Sin esta acción instalada, polkit no la conoce y toda orden de administrador
+       se rechaza: la pone la ISO (montar-sistema.sh) y también la actualización (plantilla.sh). -->
+  <action id="org.markai.brazo.terminal">
+    <description>Markai: una orden de administrador en la terminal</description>
+    <message>Markai quiere ejecutar una orden como administrador</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

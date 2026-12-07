@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=SystemSettingsExternalApp
+Name=Aplicaciones
+Name[es]=Aplicaciones
+Comment=Las que instalaste, para desinstalarlas
+Comment[es]=Las que instalaste, para desinstalarlas
+Icon=preferences-desktop-default-applications
+Exec=/usr/bin/python3 /usr/lib/markai/v3/sistema/aplicaciones
+Terminal=false
+StartupNotify=false
+X-KDE-Keywords=aplicaciones,programas,desinstalar,quitar,borrar,instaladas,apps
+X-KDE-System-Settings-Parent-Category=applications
+X-KDE-Weight=5
+
+# JC 03/12 («estas cosas requieren varios caminos»): desinstalar también con el ratón. Sale en Preferencias > Aplicaciones
+# y ventanas (categoría «applications», la de «Aplicaciones predeterminadas»). Como markai-protector.desktop: Preferencias
+# lee /usr/share/plasma/systemsettings/externalmodules/*.desktop y abre v3/sistema/aplicaciones.

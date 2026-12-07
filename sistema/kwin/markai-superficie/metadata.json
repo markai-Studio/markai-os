@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [ { "Name": "Markai Studio" } ],
+        "Category": "Appearance",
+        "Description": "Cuando le hablas al agente, la pantalla entera se vuelve una superficie líquida que obedece a la voz.",
+        "EnabledByDefault": true,
+        "Id": "markai-superficie",
+        "License": "GPL-3.0-or-later",
+        "Name": "Markai · la superficie"
+    },
+    "X-KDE-Ordering": 90,
+    "X-Plasma-API": "declarativescript"
+}

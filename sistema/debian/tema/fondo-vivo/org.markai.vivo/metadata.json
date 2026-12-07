@@ -1,0 +1,12 @@
+{
+  "KPlugin": {
+    "Id": "org.markai.vivo",
+    "Name": "Markai en movimiento",
+    "Name[es]": "Markai en movimiento",
+    "Description": "Los fondos de Markai OS en movimiento",
+    "License": "GPL-3.0-or-later",
+    "Authors": [ { "Name": "Markai Studio" } ]
+  },
+  "KPackageStructure": "Plasma/Wallpaper",
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

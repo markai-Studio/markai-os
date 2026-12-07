@@ -1,0 +1,19 @@
+# Markai OS · el dock (v3/dock): cristal, iconos que crecen al pasar y la esfera del agente en el centro.
+# Quieto no gasta: solo se anima con el ratón encima, al abrir una app o mientras el agente piensa.
+[Unit]
+Description=Markai OS · el dock
+PartOf=graphical-session.target
+After=graphical-session.target plasma-plasmashell.service
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/lib/markai/v3/dock/markai-dock
+Restart=on-failure
+RestartSec=2
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

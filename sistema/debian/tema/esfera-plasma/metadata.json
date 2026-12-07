@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "Markai Studio" } ],
+        "Description": "La esfera de Markai: púlsala para hablar con él",
+        "Icon": "markai",
+        "Id": "org.markai.esfera",
+        "License": "GPL-3.0-or-later",
+        "Name": "Markai"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

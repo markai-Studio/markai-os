@@ -1,0 +1,41 @@
+# Va a /etc/systemd/system/. La IA local (llama.cpp): arranca con el equipo y queda lista en segundos
+# (lo ya leído de las instrucciones se guarda en disco). Usuario propio, temporal y sin privilegios. Con llave, y tras
+# 10 minutos sin pedidos suelta la memoria hasta el siguiente (auditoría 22/11; ver «ia servir»).
+[Unit]
+Description=Markai · la IA (llama.cpp)
+
+[Service]
+# Con «+»: elegir la IA según el equipo lo hace el sistema (escribe /etc/markai/ia.conf); la IA, no
+ExecStartPre=+/usr/bin/python3 /usr/lib/markai/ia elegir
+# La llave de la IA (auditoría 22/11): sin ella cualquier página web podía usarla. La crea el sistema una vez
+# (/etc/markai/ia.llave, root:markai-llave-ia 0640); la IA la lee por el grupo markai-llave-ia, igual que las personas del equipo
+ExecStartPre=+/usr/bin/python3 /usr/lib/markai/ia llave
+ExecStart=/usr/bin/python3 /usr/lib/markai/ia servir
+DynamicUser=yes
+StateDirectory=markai-ia
+# Aquí deja «ia servir» qué tarjeta usa de verdad (tarjeta.json; lo lee equipo.py para proponer la IA que cabe)
+RuntimeDirectory=markai-ia
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=5
+# Encierro: solo lee su IA y escribe lo ya leído; no sale a internet ni ve las casas
+ProtectHome=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# La tarjeta de video (revisión 17/11): con PrivateDevices=yes la IA no veía /dev/dri ni /dev/nvidia* y se iba
+# siempre al procesador, aunque se le había propuesto la IA grande por la tarjeta. Ve los dispositivos del equipo
+# con los permisos de un usuario normal sin privilegios, más los grupos de la tarjeta (render y video).
+PrivateDevices=no
+SupplementaryGroups=render video markai-llave-ia
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# Que la IA no deje sin aire al resto del equipo cuando piensa
+Nice=5
+# Amigo de JC 27/11: si falta memoria (una IA grande cargando), que el sistema suelte antes la IA (vuelve sola en 5 s;
+# si la nueva no cabe, «ia mejorar» vuelve a la de antes) que el oído, la voz o el escritorio
+OOMScoreAdjust=800
+
+[Install]
+WantedBy=multi-user.target

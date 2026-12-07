@@ -1,0 +1,5 @@
+# Activación por D-Bus de la cara: `markai-cara --alternar` la arranca si aún no está (va a /usr/share/dbus-1/services/)
+[D-BUS Service]
+Name=org.markai.Cara
+Exec=/usr/lib/markai/v3/cara/markai-cara
+SystemdService=markai-cara.service

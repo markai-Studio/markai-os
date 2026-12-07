@@ -1,0 +1,52 @@
+# Va a /etc/systemd/system/. La voz sin internet «natural» (JC 26/11, por niveles como la IA): Kokoro-82M v1.0 int8,
+# voz ef_dora (Apache-2.0, 132 MB). NO va en la ISO: se baja UNA vez, solo en equipos modernos (procesador con AVX2 y
+# ≥ 4 núcleos), con wifi (nunca con datos del celular), despacio y con su huella (voz_local.py). El mismo camino que el
+# dictado: baja un usuario de usar y tirar (DynamicUser) y solo el paso de root (ExecStartPost=+, nada más que copiar)
+# la pasa a /usr/lib/markai/voz/kokoro, de root y 0644, mirando la huella de lo que copia. Mientras no esté, habla la
+# rápida (davefx). Lo lanza markai-voz-natural-bajar.timer; si ya está, ni arranca.
+[Unit]
+Description=Markai OS · bajar la voz natural (una vez, en equipos modernos)
+After=network-online.target
+Wants=network-online.target
+ConditionArchitecture=x86-64
+ConditionKernelCommandLine=!boot=live
+# solo procesadores modernos (AVX2, el criterio de la IA); los núcleos (≥ 4) los mira voz_local.da_para_natural
+ConditionCPUFeature=avx2
+ConditionPathExists=!/usr/lib/markai/voz/kokoro/model.int8.onnx
+
+[Service]
+Type=oneshot
+# Sin privilegios: un usuario de usar y tirar, que solo puede escribir en /var/lib/markai-voz (0700)
+DynamicUser=yes
+ExecStart=-/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/voz_local.py bajar natural
+# «+»: solo estos pasos, root y sin el encierro de abajo (escriben en /usr/lib). Comprueban y copian; nada más.
+ExecStartPost=-+/usr/bin/python3 -I /usr/lib/markai/v3/sistema/voz_local.py pasar natural
+# y lo bajado, ya pasado, fuera (otra vez sin privilegios)
+ExecStartPost=-/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/voz_local.py limpiar natural
+StateDirectory=markai-voz
+StateDirectoryMode=0700
+TimeoutStartSec=3h
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryMax=300M
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

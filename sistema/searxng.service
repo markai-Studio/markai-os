@@ -1,0 +1,16 @@
+[Unit]
+Description=Markai OS · buscador local (SearXNG)
+After=network-online.target
+[Service]
+User=searxng
+Group=searxng
+Environment=SEARXNG_SETTINGS_PATH=/etc/searxng/settings.yml
+WorkingDirectory=/usr/local/searxng/src
+ExecStart=/usr/local/searxng/venv/bin/python -m searx.webapp
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+[Install]
+WantedBy=multi-user.target

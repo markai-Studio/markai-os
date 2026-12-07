@@ -1,0 +1,19 @@
+# Markai OS v3 · un clic fuera cierra la barra (JC 24/11), también con la barra de antes (v3/sistema/foco). La barra
+# nueva lo hace ella misma: entonces esta unidad ni arranca (ExecCondition) y el ayudante, si arrancara, se sale.
+[Unit]
+Description=Markai OS · clic fuera cierra la barra
+PartOf=graphical-session.target
+After=graphical-session.target markai-cara.service
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecCondition=/bin/sh -c '! grep -qa OtraVentana /usr/lib/markai/v3/cara/markai-cara'
+ExecStart=/usr/bin/python3 -I /usr/lib/markai/v3/sistema/foco
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

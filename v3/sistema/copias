@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""copias · el aviso suave de la copia de seguridad (JC 24/11): si está conectada la memoria donde ya hay copias de esta
+persona y la última copia fue hace una semana o más, una pregunta de Markai: «Tu memoria KINGSTON está conectada y tu
+última copia fue hace 9 días. ¿Hago la copia? Di «sí» y la empiezo.» Solo el «sí» a esa pregunta (botón o voz, en los
+5 minutos siguientes y con esa misma memoria puesta) la hace; si no, nada.
+
+Lo lanzan markai-copias.path (al conectar una memoria: cambia /media/<persona>) y markai-copias.timer (una vez por
+semana, por si la memoria está siempre puesta). Nada pregunta en bucle. Como mucho un aviso por semana. No copia nada
+por su cuenta. Errores: solo al registro, nunca a la persona.
+"""
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+
+for _ruta in ("/usr/lib/markai/v3/nucleo", str(pathlib.Path(__file__).resolve().parent.parent / "nucleo")):
+    if os.path.isdir(_ruta):
+        sys.path.insert(0, _ruta)
+        break
+import copias  # noqa: E402
+
+
+def anunciar(texto, memoria=None):
+    from nucleo import ruta_socket
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10)
+        s.connect(ruta_socket())
+        # se presenta como el resumen: el núcleo ya acepta sus anuncios (una tarjeta y la barra se abre)
+        anuncio = {"tipo": "anuncio", "texto": texto, "abrir": True}
+        if memoria:   # una pregunta de verdad: solo su «sí» hace la copia, y en esta memoria (revisión 24/11)
+            anuncio.update({"pregunta": "copia", "memoria": str(memoria)})
+        for msg in ({"tipo": "hola", "soy": "resumen"}, anuncio):
+            s.sendall((json.dumps(msg, ensure_ascii=False) + "\n").encode())
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+def main(argv=()):
+    toca = copias.toca_avisar()
+    if not toca:
+        return 0
+    texto = copias.texto_aviso(*toca)
+    if "--ver" in argv:
+        print(texto)
+        return 0
+    if not anunciar(texto, toca[0]):
+        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "Copia de seguridad", texto], check=False)
+    copias.ofrecida()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

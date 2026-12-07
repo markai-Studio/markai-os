@@ -1,0 +1,13 @@
+# Markai OS v3 · una vez por semana: ¿hay actualizaciones del sistema esperando? Si las hay, una tarjeta de Markai.
+# Solo simula (apt-get -s): no baja nada ni pide permisos. Lo lanza markai-actualizaciones.timer.
+[Unit]
+Description=Markai OS · aviso de actualizaciones
+After=graphical-session.target markai-nucleo.service
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/markai/v3/sistema/actualizaciones
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=180

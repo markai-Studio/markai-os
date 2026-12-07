@@ -1,0 +1,103 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# markai-actualizar · pone una actualización de Markai OS SOLO si viene firmada por Markai Studio (auditoría 22/11).
+# Va a /usr/sbin/markai-actualizar (de root). Uso:  sudo markai-actualizar ARCHIVO.sh   (o con --deshacer detrás)
+#
+# Por qué hace falta: el archivo de actualización traía una suma (MANIFIESTO) dentro de sí mismo; quien lo cambiara
+# podía cambiar también la suma, y como se corre con sudo, metería lo que quisiera como root. Ahora la última línea
+# del archivo es una firma Ed25519 de todo lo de antes, hecha con una llave que solo está en el Mac donde se fabrica;
+# la parte pública va en el sistema (/usr/share/markai/firma/actualizaciones.pem). Este programa es del sistema: no
+# lo trae el archivo, así que un archivo cambiado no puede saltarse la comprobación.
+# Primero copia el archivo a un sitio solo de root y comprueba ESA copia, y corre esa misma copia: cambiar el archivo
+# mientras tanto no sirve de nada.
+# LLAVE DE RESERVA (JC 26/11): el sistema confía en DOS llaves públicas, la principal (actualizaciones.pem) y la de
+# reserva (reserva.pem, cuya privada vive solo en las memorias USB de JC, nunca en el Mac). Una firma vale si la
+# comprueba CUALQUIERA de las dos. Si reserva.pem no está, solo vale la principal, como antes. Para qué: si se pierde
+# la privada principal, una actualización firmada con la de reserva trae la principal NUEVA (y, si hace falta, una
+# reserva nueva) y quedan puestas (plantilla.sh: poner_las_llaves). Pasos en v3/CONTRATO.md («Llave de reserva»).
+set -euo pipefail
+LLAVE=${MARKAI_FIRMA_PUBLICA:-/usr/share/markai/firma/actualizaciones.pem}
+RESERVA=${MARKAI_FIRMA_RESERVA:-/usr/share/markai/firma/reserva.pem}
+
+# comprobar_firma ARCHIVO LLAVE → 0 si la última línea «#FIRMA fecha=N sig=…» firma todo lo de antes (deja FECHA_FIRMA).
+# La misma función va en plantilla.sh (una prueba vigila que sean iguales).
+comprobar_firma() {
+  local f=$1 llave=$2 ultima fecha sig d r
+  ultima=$(tail -n 1 "$f")
+  [[ $ultima =~ ^\#FIRMA\ fecha=([0-9]+)\ sig=([A-Za-z0-9+/=]+)$ ]] || return 1
+  fecha=${BASH_REMATCH[1]}; sig=${BASH_REMATCH[2]}
+  d=$(mktemp -d) || return 1
+  printf 'markai-actualizacion\nfecha=%s\nsha256=%s\n' "$fecha" "$(sed '$d' "$f" | sha256sum | cut -d' ' -f1)" > "$d/mensaje"
+  r=1
+  if printf '%s' "$sig" | base64 -d > "$d/firma" 2>/dev/null; then
+    openssl pkeyutl -verify -pubin -inkey "$llave" -rawin -in "$d/mensaje" -sigfile "$d/firma" >/dev/null 2>&1 && r=0
+  fi
+  rm -rf "$d"
+  [[ $r == 0 ]] && FECHA_FIRMA=$fecha
+  return $r
+}
+# firma_de_markai ARCHIVO PRINCIPAL RESERVA → 0 si lo firmó la principal o la de reserva (si está).
+firma_de_markai() {
+  local f=$1 principal=$2 reserva=$3
+  comprobar_firma "$f" "$principal" && return 0
+  [[ -n $reserva && -f $reserva ]] && comprobar_firma "$f" "$reserva"
+}
+
+[[ ${1:-} == --comprobar ]] && { firma_de_markai "$2" "$LLAVE" "$RESERVA"; exit; }   # solo mirar (lo usan las pruebas)
+
+# --del-canal ARCHIVO VERSION (beta pública, 25/11): lo lanza el brazo (verbo markai.actualizar) en una unidad aparte,
+# de fondo, cuando la persona dijo «sí» y el brazo ya comprobó el manifiesto firmado, el sha256 y la versión. Pone la
+# actualización por el camino de siempre (esta misma orden, que vuelve a mirar la firma) y deja cómo fue en
+# $CANAL/estado.json, que lee el aviso de la sesión (v3/sistema/novedades) para contarlo. Si falla A MEDIAS (ya puso
+# lo nuevo y algo del último paso no salió), se deshace con --deshacer; si falló antes, plantilla.sh ya dejó lo de
+# antes (o no llegó a tocar nada) y no se deshace nada más.
+CANAL=/run/markai-actualizar
+ORDEN=(bash "$0")
+# estado_canal VERSION ESTADO → $CANAL/estado.json (de todos para leer, de root para escribir)
+estado_canal() {
+  printf '{"version": "%s", "estado": "%s", "cuando": %s}\n' "$1" "$2" "$(date +%s)" > "$CANAL/estado.json.nuevo" \
+    && chmod 644 "$CANAL/estado.json.nuevo" && mv -f "$CANAL/estado.json.nuevo" "$CANAL/estado.json"
+}
+del_canal() {
+  local archivo=$1 version=$2 r
+  [[ $version =~ ^[0-9]{1,6}(\.[0-9]{1,6}){1,3}$ ]] || return 2
+  install -d -m 755 "$CANAL" || return 1
+  estado_canal "$version" poniendo
+  set +e
+  "${ORDEN[@]}" "$archivo" 2>&1 | tee "$CANAL/registro"
+  r=${PIPESTATUS[0]}
+  set -e
+  if [[ $r == 0 ]]; then
+    estado_canal "$version" hecho
+  elif grep -q '^» 3/3 · ' "$CANAL/registro" && ! grep -q '^» Listo: Markai quedó actualizado' "$CANAL/registro"; then
+    # ya estaba puesto lo nuevo y falló el último paso: vuelve entero lo de antes
+    if "${ORDEN[@]}" "$archivo" --deshacer >> "$CANAL/registro" 2>&1; then estado_canal "$version" deshecho
+    else estado_canal "$version" fallo; fi
+  elif grep -q 'dejé la de antes, como estaba' "$CANAL/registro"; then
+    estado_canal "$version" deshecho   # plantilla.sh ya volvió sola a lo de antes
+  else
+    estado_canal "$version" fallo      # no llegó a tocar el programa de Markai
+  fi
+  # lo bajado por el brazo ya no hace falta (solo si está donde lo deja él)
+  [[ $archivo == /var/lib/markai-v3-brazo/markai/* ]] && rm -f -- "$archivo"
+  return $([[ $r == 0 ]] && echo 0 || echo 1)
+}
+if [[ ${1:-} == --del-canal ]]; then
+  [[ $EUID == 0 && $# == 3 && -f $2 ]] || { echo "Esto lo lanza el brazo de Markai." >&2; exit 1; }
+  del_canal "$2" "$3"; exit
+fi
+[[ $EUID == 0 ]] || { echo "Escríbelo con sudo delante:  sudo markai-actualizar ${1:-ARCHIVO.sh}"; exit 1; }
+[[ $# -ge 1 && -f $1 ]] || { echo "Uso:  sudo markai-actualizar ARCHIVO.sh   (o: sudo markai-actualizar ARCHIVO.sh --deshacer)"; exit 1; }
+[[ -f $LLAVE ]] || { echo "Falta la llave de Markai Studio ($LLAVE). No toqué nada."; exit 1; }
+command -v openssl >/dev/null || { echo "Falta openssl para comprobar la firma. No toqué nada."; exit 1; }
+ORIGINAL=$1; shift
+D=$(mktemp -d /root/.markai-actualizacion.XXXXXX 2>/dev/null || mktemp -d)
+trap 'rm -rf "$D"' EXIT
+install -m 600 -o root -g root "$ORIGINAL" "$D/actualizacion.sh"
+if ! firma_de_markai "$D/actualizacion.sh" "$LLAVE" "$RESERVA"; then
+  echo "Este archivo no viene firmado por Markai Studio, o lo cambiaron por el camino. No toqué nada."
+  echo "Pide el archivo otra vez a quien lo hace (no lo cojas de reenvíos)."
+  exit 1
+fi
+echo "» Firma de Markai Studio comprobada."
+MARKAI_ARCHIVO="$ORIGINAL" MARKAI_FIRMA_OK=1 bash "$D/actualizacion.sh" "$@"

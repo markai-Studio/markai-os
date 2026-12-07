@@ -1,0 +1,35 @@
+# Markai OS v3 · el oído (micrófono → «Markai» → texto). Servicio de la sesión de cada persona (systemd --user).
+# Se instala en /usr/lib/systemd/user/ y se activa con:  systemctl --user enable --now markai-oido.service
+[Unit]
+Description=Markai OS · el oído
+Documentation=file:///usr/lib/markai/v3/CONTRATO.md
+After=graphical-session.target pipewire.service wireplumber.service pipewire-pulse.service markai-nucleo.service
+Wants=pipewire.service wireplumber.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/markai/v3/voz/oido.py
+Restart=always
+RestartSec=2
+# Prioridad: el oído va por delante de la IA local. Peso de CPU 10 veces el normal (100) dentro de la sesión;
+# la IA local (servicio del sistema) tiene que ceder también: ver markai-ia-ceder.conf.
+CPUWeight=1000
+Nice=0
+IOSchedulingClass=best-effort
+IOSchedulingPriority=0
+# Whisper: 2 hilos como mucho (el PC objetivo tiene 2 núcleos; con más, compite consigo mismo).
+Environment=MARKAI_OIDO_HILOS=2 OMP_NUM_THREADS=2 OMP_WAIT_POLICY=PASSIVE
+# Memoria medida en la VM (01/11): 490 MB en reposo, ~585 MB transcribiendo (Whisper base + small cargados).
+MemoryHigh=800M
+MemoryMax=1200M
+# El oído no necesita red: solo sockets locales (PipeWire, núcleo). Así el audio no puede salir del equipo.
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+LockPersonality=yes
+# Nada en disco: ni audio ni texto. El registro solo dice si hay micrófono y cuántas frases se descartaron.
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

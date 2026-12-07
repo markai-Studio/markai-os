@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Markai OS · brazo
+Comment=Abre en tu sesión los programas que el agente te abre. Solo programas instalados, nunca órdenes.
+Exec=/usr/lib/markai/brazo
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-AutoRestart=true

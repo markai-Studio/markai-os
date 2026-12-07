@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>markai · agua</title>
+<style>
+  /* La pantalla entera es el agente (principio 1a): agua alrededor de la esfera. La abre `pantalla` (WebKitGTK)
+     y la mueve `escuchar` con órdenes: recibir({estado, texto, nivel, progreso}). Es la «piel»: se cambia sin tocar código. */
+  :root { --cielo: #7FB0E8; --blanco: #fff; --letra: "Schibsted Grotesk", "Ubuntu Sans", "Cantarell", sans-serif; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: var(--letra); color: var(--blanco); cursor: default; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  .voz { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); width: min(1100px, 86vw); text-align: center; display: grid; gap: 1.6vh; }
+  .chico { color: rgba(255,255,255,.62); font-size: clamp(16px, 2.2vh, 24px); letter-spacing: .02em; min-height: 1.2em; }
+  .grande { font-size: clamp(24px, 4.4vh, 46px); font-weight: 500; line-height: 1.28; text-wrap: balance; text-shadow: 0 2px 24px rgba(0,0,0,.5); }
+  .botones { display: flex; gap: 18px; justify-content: center; margin-top: 1vh; }
+  .botones button { font: 500 clamp(18px, 2.6vh, 26px) var(--letra); padding: .7em 1.8em; border-radius: 999px; cursor: pointer; }
+  .si { background: var(--blanco); color: #000; border: 0; }
+  .no, .fondo { background: transparent; color: var(--blanco); border: 2px solid rgba(255,255,255,.55); }
+  .fondo { font-size: clamp(14px, 2vh, 20px) !important; border-color: rgba(255,255,255,.3); }
+  button:focus-visible { outline: 3px solid var(--cielo); outline-offset: 3px; }
+  svg { position: fixed; left: 50%; top: 37%; width: 34vh; height: 34vh; transform: translate(-50%, -50%) rotate(-90deg); opacity: 0; transition: opacity .4s; }
+  svg.vista { opacity: 1; }
+  .fuera { opacity: 0; transition: opacity .35s; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="agua"></canvas>
+<svg id="progreso" viewBox="0 0 300 300"><circle cx="150" cy="150" r="140" fill="none" stroke="rgba(127,176,232,.18)" stroke-width="5"/><circle id="arco" cx="150" cy="150" r="140" fill="none" stroke="#7FB0E8" stroke-width="5" stroke-linecap="round" stroke-dasharray="879.6" stroke-dashoffset="879.6"/></svg>
+<div class="voz" id="voz">
+  <div class="chico" id="chico"></div>
+  <div class="grande" id="grande"></div>
+  <div class="botones" id="botones" hidden></div>
+</div>
+<script>
+  // ── Agua (WebGL a media resolución: es borrosa por naturaleza y así va fluida sin tarjeta gráfica)
+  const lienzo = document.getElementById("agua");
+  const gl = lienzo.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false, preserveDrawingBuffer: true });
+  const VS = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }";
+  const FS = `precision mediump float;
+    uniform vec2 r; uniform float t, nivel, sentido, lleno, calma;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+      return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
+    float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++){ v += a*n(p); p *= 2.02; a *= .5; } return v; }
+    void main(){
+      vec2 uv = (gl_FragCoord.xy - .5*r) / r.y; uv.y -= .13;
+      float d = length(uv);
+      float lento = t * (1. - .8*calma);
+      vec2 w = uv + .09*vec2(fbm(uv*2.6 + lento*.15), fbm(uv*2.6 - lento*.12 + 4.));
+      float dw = length(w);
+      float onda = sin(dw*34. - sentido*lento*3. + fbm(w*3.5 + lento*.2)*5.)*.5 + .5;
+      onda = pow(onda, 5.) * (.25 + nivel*1.3) * exp(-dw*1.3);
+      float luz = pow(fbm(w*5.5 + vec2(lento*.25, -lento*.2)), 3.) * 1.5;
+      vec3 hondo = vec3(.008, .016, .04), azul = vec3(.176, .42, .84), cielo = vec3(.5, .69, .91);
+      vec3 c = mix(hondo, azul*.5, smoothstep(1.5, 0., d));
+      c += cielo*onda*1.25 + azul*luz*.5*smoothstep(1.3, .05, d) + cielo*luz*.12;
+      float R = .16 + .006*sin(t*2.1)*(1.-calma) + nivel*.04;
+      c = mix(c, cielo, smoothstep(.034, .012, abs(d - R)));
+      c += cielo*.22*exp(-abs(d - R)*22.);
+      float borde = lleno*1.7;
+      float a = smoothstep(borde, borde - .3, d) * lleno * .94;
+      gl_FragColor = vec4(c*a, a);
+    }`;
+  const loc = {};
+  if (gl) {
+    const sh = (tipo, src) => { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const p = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+    for (const u of ["r", "t", "nivel", "sentido", "lleno", "calma"]) loc[u] = gl.getUniformLocation(prog, u);
+  } else {
+    lienzo.style.background = "radial-gradient(circle at 50% 37%, transparent 0 13vh, #7FB0E8 13.1vh 15vh, rgba(45,107,214,.45) 15.1vh, rgba(2,5,12,.94) 75%)";
+  }
+  function medir() { lienzo.width = Math.round(innerWidth / escala); lienzo.height = Math.round(innerHeight / escala); }
+  addEventListener("resize", medir);
+
+  const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let estado = "escucho", lleno = 0, objetivo = 1, sentido = -1, calma = 0, calmaObj = 0, voz = 0, progreso = null;
+  function vozSimulada(s) { return Math.max(0, Math.sin(s*7.3)) * Math.abs(Math.sin(s*2.1)) * (.6 + .4*Math.sin(s*.7)); }
+  let antes = performance.now(), cuadros = 0, desde = performance.now(), escala = 2;
+  function cuadro(ahora) {
+    const s = quieto ? 2 : ahora / 1000;
+    // Por tiempo y no por cuadro: en un ordenador lento se ve igual de rápido, solo con menos fluidez.
+    const dt = Math.min(.25, (ahora - antes) / 1000); antes = ahora;
+    const k = 1 - Math.exp(-dt * 4.5);
+    lleno += (objetivo - lleno) * k; calma += (calmaObj - calma) * k; voz *= Math.exp(-dt * 6);
+    // Si va a menos de 20 cuadros por segundo, se dibuja con menos detalle (el agua es borrosa: no se nota).
+    cuadros++;
+    if (ahora - desde > 1500) {
+      if (cuadros / ((ahora - desde) / 1000) < 20 && escala < 5) { escala++; medir(); }
+      cuadros = 0; desde = ahora;
+    }
+    const nivel = estado === "hablo" ? vozSimulada(s) : estado === "escucho" ? voz : 0;
+    if (gl) {
+      gl.viewport(0, 0, lienzo.width, lienzo.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform2f(loc.r, lienzo.width, lienzo.height); gl.uniform1f(loc.t, s); gl.uniform1f(loc.nivel, nivel);
+      gl.uniform1f(loc.sentido, sentido); gl.uniform1f(loc.lleno, lleno); gl.uniform1f(loc.calma, calma);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    } else { lienzo.style.opacity = lleno; }
+    if (objetivo === 0 && lleno < .02) { avisar({ cerrada: true }); return; }
+    requestAnimationFrame(cuadro);
+  }
+  medir();
+  requestAnimationFrame(cuadro);
+
+  function avisar(datos) {  // a `pantalla`, que se lo pasa a `escuchar`
+    try { window.webkit.messageHandlers.markai.postMessage(JSON.stringify(datos)); } catch (e) {}
+  }
+  const TITULOS = { escucho: "Te escucho…", pienso: "Pensando…", trabajo: "", hablo: "", permiso: "Necesito tu permiso" };
+  function botones(lista) {
+    const caja = document.getElementById("botones");
+    caja.hidden = !lista;
+    caja.innerHTML = "";
+    for (const [texto, clase, datos] of lista || []) {
+      const b = document.createElement("button"); b.textContent = texto; b.className = clase;
+      b.addEventListener("click", () => { caja.hidden = true; avisar(datos); });
+      caja.appendChild(b);
+    }
+    if (lista) caja.querySelector("button").focus();
+  }
+  // Lo único que se llama desde fuera
+  window.recibir = (orden) => {
+    if ("nivel" in orden) voz = Math.max(voz, Number(orden.nivel) || 0);
+    if (orden.estado === "fin") { objetivo = 0; document.getElementById("voz").classList.add("fuera"); return; }
+    if (orden.estado) {
+      estado = orden.estado;
+      sentido = estado === "hablo" ? 1 : -1;
+      calmaObj = estado === "trabajo" ? .6 : estado === "permiso" ? 1 : estado === "pienso" ? .3 : 0;
+      document.getElementById("chico").textContent = orden.titulo ?? TITULOS[estado] ?? "";
+      const e = orden.botones || { si: "Sí, hazlo", no: "No", fondo: "Sigue tú, de fondo" };  // textos: idiomas/*.json
+      botones(estado === "permiso" ? [[e.si, "si", { decision: true, id: orden.id }], [e.no, "no", { decision: false, id: orden.id }]]
+            : estado === "trabajo" ? [[e.fondo, "fondo", { fondo: true }]] : null);
+    }
+    if ("texto" in orden) document.getElementById("grande").textContent = orden.texto;
+    if ("progreso" in orden) {
+      progreso = orden.progreso;
+      document.getElementById("progreso").classList.toggle("vista", progreso !== null);
+      if (progreso !== null) document.getElementById("arco").setAttribute("stroke-dashoffset", String(879.6 * (1 - progreso)));
+    }
+  };
+  window.foto = () => avisar({ foto: lienzo.toDataURL("image/png"), escala });  // solo pruebas
+  addEventListener("keydown", (e) => { if (e.key === "Escape") avisar({ cerrar: true }); });
+</script>
+</body>
+</html>

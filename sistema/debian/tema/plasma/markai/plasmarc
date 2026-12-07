@@ -1,0 +1,15 @@
+# Markai OS · cómo pide Plasma a KWin el vidrio (generar.py dibuja los fondos)
+# Desenfoque detrás de barra, menús y avisos (solo si KWin tiene el efecto «blur» cargado: efectos completos)
+[BlurBehindEffect]
+enabled=true
+
+# JC 24/11: sin el efecto «contraste» de KWin. Aplanaba y apagaba el fondo detrás de la barra (contraste 0,25,
+# intensidad 0,8, saturación 0,7): la barra de arriba se veía «negra con media luz», distinta del panel, el dock y el
+# modo agente, que solo llevan el desenfoque. La legibilidad la da ahora la opacidad del vidrio (generar.py).
+[ContrastEffect]
+enabled=false
+
+# JC 24/11: la barra de arriba es siempre de vidrio (antes se volvía negra opaca con una ventana maximizada). Detrás de
+# ella solo puede estar el fondo de pantalla (las ventanas empiezan debajo): se lee igual.
+[AdaptiveTransparency]
+enabled=false

@@ -1,0 +1,14 @@
+# Markai OS · repone el vidrio (barra de arriba, barras de título, ventanas) si el aspecto claro/oscuro de KDE lo dejó opaco.
+# Un cambio de ajustes lo despierta (markai-vidrio.path); sin nada que cambiar, sale al instante.
+[Unit]
+Description=Markai OS · repone el vidrio del escritorio
+# revisión 30/11: cambiar el aspecto muchas veces seguidas no la deja parada (sin tope de arranques)
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# un momento: KDE escribe kdeglobals y plasmarc en varios pasos al cambiar el aspecto (revisión 30/11: 0,3 s basta;
+# la decisión de efectos ya está guardada y no se vuelve a medir el equipo)
+ExecStartPre=/usr/bin/sleep 0.3
+ExecStart=/usr/lib/markai/efectos --reponer-vidrio
+StandardOutput=null

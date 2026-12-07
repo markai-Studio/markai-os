@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Markai
+Comment=Modo agente: habla con Markai a pantalla completa
+Exec=/usr/bin/markai-cara --agente
+Icon=markai
+Terminal=false
+NoDisplay=true
+Categories=Utility;
+# JC 28/11: abre algo de la cara (que ya está en marcha) y se va: sin el icono «abriéndose» en el dock
+StartupNotify=false

@@ -1,0 +1,17 @@
+# Markai OS v3 · el saludo hablado del primer arranque (~20 s), una sola vez por persona. Sin ventanas ni preguntas.
+# En la sesión en vivo (USB) no saluda: allí manda «Instalar Markai OS».
+[Unit]
+Description=Markai OS · saludo del primer arranque
+PartOf=graphical-session.target
+After=graphical-session.target markai-nucleo.service markai-voz.service
+Wants=markai-nucleo.service markai-voz.service
+ConditionPathExists=!%h/.local/state/markai/saludado
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/markai/v3/sistema/saludo
+TimeoutStartSec=150
+
+[Install]
+WantedBy=graphical-session.target

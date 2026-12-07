@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""llavero · pasa al llavero de la persona (Secret Service) las llaves de IA que dio en el instalador. Una sola vez.
+
+Lo lanza markai-llavero.service al entrar. Lee ~/.config/markai/llaves-pendientes.json (0600, lo deja el instalador):
+  {"llaves": [{"proveedor": "groq", "llave": "gsk_..."}]}
+y guarda cada una con  secret-tool store --label=... servicio markai proveedor <nombre>  (lo que lee el puente).
+Solo si TODAS quedan guardadas y se leen bien, el archivo se sobrescribe y se borra. Si el llavero no responde,
+sale con error (systemd reintenta); si está cerrado, no lo toca (abrirlo sacaría una ventana pidiendo contraseña).
+En los dos casos el archivo se queda para la próxima entrada.
+Auditoría 22/11: también las llaves que quedaron en ~/.local/share/markai/llaves.json (0600) porque al conectarlas el
+llavero estaba cerrado (la entrada automática de antes del 19/11): en cuanto el llavero está abierto, pasan a él y el
+archivo se borra. El CONTRATO quiere las llaves en el llavero, nunca en archivos. Revisión 22/11 (M3): el archivo solo se
+borra tras leer cada llave de vuelta del llavero, y se apunta qué proveedores están ahí (llaves-en-llavero.json, sin
+llaves): si otro día la cartera no se abre, el núcleo se lo dice a la persona una vez en vez de fallar callado.
+La llave nunca va a la línea de órdenes (va por la entrada estándar) ni al registro.
+"""
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import time
+
+ARCHIVO = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "markai" / "llaves-pendientes.json"
+NOMBRE = re.compile(r"^[a-z0-9_-]{1,32}$")
+PROPIAS = pathlib.Path(os.environ.get("XDG_DATA_HOME", pathlib.Path.home() / ".local" / "share")) / "markai" / "llaves.json"
+SECRET_TOOL = os.environ.get("MARKAI_SECRET_TOOL", "secret-tool")
+# Revisión 22/11 (M3): qué llaves están en el llavero (solo los nombres, nunca la llave). Si un día la cartera no se
+# abre sola al entrar, el núcleo lo sabe y se lo dice a la persona una vez, en vez de caer callado a la IA del equipo
+# (lo lee puente.en_llavero)
+EN_LLAVERO = PROPIAS.with_name("llaves-en-llavero.json")
+
+
+def llavero_listo(espera=30):
+    """¿Hay Secret Service en la sesión? En KDE lo da kwalletd6 al arrancar: se le despierta si hace falta."""
+    fin = time.monotonic() + espera
+    despertado = False
+    while time.monotonic() < fin:
+        r = subprocess.run(["busctl", "--user", "status", "org.freedesktop.secrets"], capture_output=True)
+        if r.returncode == 0:
+            return True
+        if not despertado:  # activar kwalletd6 por D-Bus; al arrancar publica org.freedesktop.secrets
+            subprocess.run(["busctl", "--user", "call", "org.kde.kwalletd6", "/modules/kwalletd6", "org.kde.KWallet",
+                            "isEnabled"], capture_output=True, timeout=15)
+            despertado = True
+        time.sleep(1)
+    return False
+
+
+def llavero_abierto():
+    """¿Está abierto el llavero por defecto? Si está cerrado (entrada automática sin contraseña) o no existe aún,
+    secret-tool sacaría una ventana pidiendo contraseña (visto en la VM el 01/11): entonces no se toca y se espera
+    a que lo abra la persona (al entrar con contraseña, o cuando Markai lo pida)."""
+    r = subprocess.run(["busctl", "--user", "get-property", "org.freedesktop.secrets",
+                        "/org/freedesktop/secrets/aliases/default", "org.freedesktop.Secret.Collection", "Locked"],
+                       capture_output=True, text=True, timeout=15)
+    return r.returncode == 0 and r.stdout.strip() == "b false"
+
+
+def guardar(proveedor, llave):
+    r = subprocess.run([SECRET_TOOL, "store", f"--label=Markai · {proveedor}", "servicio", "markai", "proveedor", proveedor],
+                       input=llave.encode(), capture_output=True, timeout=60)
+    if r.returncode != 0:
+        return False
+    leida = subprocess.run([SECRET_TOOL, "lookup", "servicio", "markai", "proveedor", proveedor],
+                           capture_output=True, timeout=30)
+    return leida.returncode == 0 and leida.stdout.decode().strip() == llave
+
+
+def borrar(archivo):
+    try:
+        tam = archivo.stat().st_size
+        with open(archivo, "r+b") as f:  # se pisa antes de borrar (en discos normales no queda copia legible)
+            f.write(b"\0" * tam)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError:
+        pass
+    archivo.unlink(missing_ok=True)
+
+
+def apuntar_en_llavero(nombres):
+    """Añade los nombres de proveedor a EN_LLAVERO (0600, carpeta 0700). Sin llaves: solo los nombres."""
+    try:
+        previos = json.loads(EN_LLAVERO.read_text()).get("proveedores", [])
+        previos = [n for n in previos if isinstance(n, str) and NOMBRE.match(n)]
+    except (OSError, ValueError, AttributeError):
+        previos = []
+    try:
+        EN_LLAVERO.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(EN_LLAVERO.parent, 0o700)
+        nuevo = EN_LLAVERO.with_suffix(".nuevo")
+        fd = os.open(nuevo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump({"proveedores": sorted(set(previos) | set(nombres))}, f)
+        os.replace(nuevo, EN_LLAVERO)
+    except OSError as e:
+        print(f"llavero: no se pudo apuntar qué hay en el llavero ({type(e).__name__})", file=sys.stderr)
+
+
+def leer(archivo):
+    """→ la lista de llaves válidas del archivo, [] si no hay nada que pasar, None si no existe."""
+    if not archivo.exists():
+        return None
+    try:
+        datos = json.loads(archivo.read_text())
+        return [l for l in datos.get("llaves", []) if NOMBRE.match(str(l.get("proveedor", ""))) and l.get("llave")]
+    except (OSError, ValueError, AttributeError):
+        print(f"llavero: {archivo.name} ilegible; se descarta", file=sys.stderr)
+        return []
+
+
+def main():
+    archivos = {a: leer(a) for a in (ARCHIVO, PROPIAS)}
+    archivos = {a: l for a, l in archivos.items() if l is not None}
+    for a, llaves in list(archivos.items()):
+        if not llaves:
+            borrar(a)
+            del archivos[a]
+    if not archivos:
+        return 0
+    if os.environ.get("MARKAI_SECRET_TOOL") is None:  # (en las pruebas, un secret-tool falso: sin llavero real)
+        if not llavero_listo():
+            print("llavero: el llavero de la sesión no responde; se reintenta", file=sys.stderr)
+            return 1
+        if not llavero_abierto():
+            print("llavero: el llavero está cerrado; la llave espera (0600) a la próxima entrada", file=sys.stderr)
+            return 0  # sin reintentos: nada de ventanas pidiendo contraseña
+    error = 0
+    # las del instalador primero; las del archivo propio (más nuevas) después: si las dos tienen la misma, gana esta
+    for archivo, llaves in archivos.items():
+        fallidas = [l["proveedor"] for l in llaves if not guardar(l["proveedor"], str(l["llave"]).strip())]
+        if fallidas:
+            print(f"llavero: no se pudieron guardar: {', '.join(fallidas)}; se reintenta", file=sys.stderr)
+            error = 1
+            continue
+        # guardar() ya volvió a leer cada llave del llavero y es igual: solo entonces se borra el archivo
+        apuntar_en_llavero([l["proveedor"] for l in llaves])
+        borrar(archivo)
+        print(f"llavero: guardadas {len(llaves)} llave(s) de {archivo.name}: "
+              f"{', '.join(l['proveedor'] for l in llaves)}", file=sys.stderr)
+    return error
+
+
+if __name__ == "__main__":
+    sys.exit(main())

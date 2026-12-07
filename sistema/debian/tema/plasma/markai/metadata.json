@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Authors": [ { "Name": "Markai Studio" } ],
+        "Description": "El vidrio de Markai: barra, menús, avisos y OSD translúcidos con desenfoque",
+        "EnabledByDefault": true,
+        "Id": "markai",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Markai",
+        "Version": "3.2",
+        "Website": "https://markaistudio.com"
+    },
+    "X-Plasma-API": "5.0"
+}

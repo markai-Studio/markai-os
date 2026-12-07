@@ -1,0 +1,33 @@
+# Markai OS v3 · la voz sin internet (26/11), con el sherpa-onnx del dictado, dentro del equipo: la rápida (Piper davefx,
+# en la ISO) o, en equipos modernos que la bajaron, la natural (Kokoro ef_dora). Una sola cargada a la vez.
+# Servicio de la sesión de cada persona (systemd --user). Lo arranca su socket con el primer pedido del núcleo; carga la
+# voz una vez y se va solo tras 5 min sin pedidos (suelta la memoria). Ver v3/sistema/voz_local.py.
+[Unit]
+Description=Markai OS · voz sin internet
+PartOf=graphical-session.target
+Requires=markai-voz-local.socket
+After=markai-voz-local.socket
+
+[Service]
+ExecStart=/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/voz_local.py servir
+# Por delante de la IA local (la persona espera oír la respuesta), como el dictado
+CPUWeight=1000
+# 2 hilos: el Asus tiene 2 núcleos y con más compite consigo mismo
+Environment=MARKAI_VOZ_HILOS=2 OMP_NUM_THREADS=2 OMP_WAIT_POLICY=PASSIVE
+# Medido (26/11): ~210 MB con Piper (Asus, banco de voz); ~430 MB con Kokoro (4 hilos, en un M4). Kokoro solo se
+# baja en equipos modernos (con memoria de sobra)
+MemoryHigh=600M
+MemoryMax=800M
+# Encierro (lo mínimo, como el dictado): sin red, solo su socket local; no toca el sonido (el audio vuelve al núcleo,
+# que lo reproduce); sin privilegios nuevos ni llamadas al sistema fuera de lo de un servicio normal. Ni texto ni audio
+# en disco ni en el registro.
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+StandardOutput=null
+StandardError=journal

@@ -1,0 +1,6 @@
+# Va a /usr/share/dbus-1/system-services/. Activación por D-Bus: la arranca systemd (markai-brazo.service).
+[D-BUS Service]
+Name=org.markai.Brazo
+Exec=/bin/false
+User=root
+SystemdService=markai-brazo.service

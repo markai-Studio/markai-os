@@ -1,0 +1,12 @@
+# Va a /etc/systemd/system/. Descarga la IA media o alta (markai-ia-bajar@media) cuando la persona dice que sí.
+# Versión fija y huella comprobada (tabla en equipo.py); si no casa, se borra.
+[Unit]
+Description=Markai · descargar la IA %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/markai/ia bajar %i
+Nice=10
+IOSchedulingClass=idle

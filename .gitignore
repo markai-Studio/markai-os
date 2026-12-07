@@ -1,0 +1,11 @@
+__pycache__/
+.DS_Store
+sistema/actualizacion/binarios-x86/
+
+# Fuera del repo público (07/12)
+.claude/
+fondos-markai-os/
+teasers/
+__pycache__/
+*.pyc
+.DS_Store

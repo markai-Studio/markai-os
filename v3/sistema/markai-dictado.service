@@ -1,0 +1,22 @@
+# Markai OS v3 · el dictado: pulsar el micro de la barra, hablar, y lo dicho llega al agente (v3/sistema/oido).
+# Solo se presenta al núcleo si la persona tiene una IA de la nube (Groq o Gemini); si no, espera sin gastar.
+[Unit]
+Description=Markai OS · dictado
+PartOf=graphical-session.target
+# Asus 10/11: arrancaba antes que el sonido y decía «no hay micrófono»
+After=graphical-session.target markai-nucleo.service pipewire.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+# Amigo de JC 27/11: tras cambiar a una IA grande dejó de oírlo. Con la memoria apretada el sistema puede matar el oído
+# varias veces seguidas; systemd nunca deja de levantarlo (y el núcleo lo vigila: v3/nucleo/guardia_oido.py)
+StartLimitIntervalSec=0
+
+[Service]
+# -s -E (revisión 28/11, C1): sin paquetes de la casa ni PYTHON* del entorno; el núcleo lo comprueba (confianza.py)
+ExecStart=/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/oido
+Restart=always
+RestartSec=5
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

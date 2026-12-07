@@ -1,0 +1,48 @@
+# Reproductor por defecto (JC 30/11): Haruna abre solo el audio y el vídeo (un audio de WhatsApp, un .mp3, un .mp4 del celular).
+# Cada persona manda con su propio ~/.config/mimeapps.list.
+[Default Applications]
+# Las fotos, con el visor (2912e): «Poner como fondo» sale en «Abrir con» y nunca abre una foto con doble clic.
+image/jpeg=org.kde.gwenview.desktop
+image/png=org.kde.gwenview.desktop
+image/webp=org.kde.gwenview.desktop
+image/gif=org.kde.gwenview.desktop
+image/bmp=org.kde.gwenview.desktop
+image/tiff=org.kde.gwenview.desktop
+image/heif=org.kde.gwenview.desktop
+image/avif=org.kde.gwenview.desktop
+image/svg+xml=org.kde.gwenview.desktop
+audio/mpeg=org.kde.haruna.desktop
+audio/mp4=org.kde.haruna.desktop
+audio/aac=org.kde.haruna.desktop
+audio/flac=org.kde.haruna.desktop
+audio/x-flac=org.kde.haruna.desktop
+audio/ogg=org.kde.haruna.desktop
+audio/opus=org.kde.haruna.desktop
+audio/x-opus+ogg=org.kde.haruna.desktop
+audio/x-vorbis+ogg=org.kde.haruna.desktop
+audio/vorbis=org.kde.haruna.desktop
+audio/webm=org.kde.haruna.desktop
+audio/x-wav=org.kde.haruna.desktop
+audio/x-matroska=org.kde.haruna.desktop
+audio/x-ms-wma=org.kde.haruna.desktop
+audio/x-m4a=org.kde.haruna.desktop
+application/ogg=org.kde.haruna.desktop
+video/mp4=org.kde.haruna.desktop
+video/mpeg=org.kde.haruna.desktop
+video/ogg=org.kde.haruna.desktop
+video/webm=org.kde.haruna.desktop
+video/quicktime=org.kde.haruna.desktop
+video/x-matroska=org.kde.haruna.desktop
+video/x-msvideo=org.kde.haruna.desktop
+video/x-flv=org.kde.haruna.desktop
+video/x-ms-wmv=org.kde.haruna.desktop
+video/3gpp=org.kde.haruna.desktop
+video/3gpp2=org.kde.haruna.desktop
+video/x-m4v=org.kde.haruna.desktop
+audio/amr=org.kde.haruna.desktop
+audio/3gpp=org.kde.haruna.desktop
+audio/x-opus=org.kde.haruna.desktop
+# 2912e: presentaciones en Impress
+application/vnd.openxmlformats-officedocument.presentationml.presentation=libreoffice-impress.desktop
+application/vnd.oasis.opendocument.presentation=libreoffice-impress.desktop
+application/vnd.ms-powerpoint=libreoffice-impress.desktop

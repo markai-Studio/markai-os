@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>markai · bienvenida</title>
+<style>
+  /* Primer arranque (kit 3.4): negro, la esfera arriba del centro, la frase grande que se escribe palabra a palabra y,
+     abajo en mono, cómo contestar. La abre `bienvenida` (WebKitGTK) y la mueve con recibir({...}).
+     Lo que contesta la persona vuela dentro de la esfera; al final la esfera baja al dock y se ve el escritorio. */
+  :root { --nero: #000; --bianco: #fff; --cielo: #7FB0E8; --nebbia: #8FA1B3; --sabbia: #D8C3A0;
+          --letra: "Schibsted Grotesk", sans-serif; --mono: "JetBrains Mono", monospace; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--bianco);
+               font-family: var(--letra); cursor: default; user-select: none; }
+  #fondo { position: fixed; inset: 0; background: var(--nero); transition: opacity .9s ease; }
+  markai-esfera { position: fixed; left: 50%; top: 31%; --d: 260px; transform: translate(-50%, -50%);
+                  transition: top 1s cubic-bezier(.6, 0, .2, 1), transform 1s cubic-bezier(.6, 0, .2, 1); }
+  .centro { position: fixed; left: 50%; top: 56%; transform: translateX(-50%); width: min(1200px, 88vw);
+            text-align: center; display: grid; gap: 2.2vh; transition: opacity .5s; }
+  #grande { font-size: clamp(32px, 6.1vh, 66px); font-weight: 700; letter-spacing: -.02em; line-height: 1.12;
+            text-wrap: balance; min-height: 1.12em; }
+  #grande span { display: inline-block; opacity: 0; transform: translateY(.3em);
+                 transition: opacity .35s ease, transform .5s cubic-bezier(.2, .8, .2, 1); }
+  #grande span.vista { opacity: 1; transform: none; }
+  #chico { font-size: clamp(18px, 2.6vh, 28px); color: rgba(255,255,255,.72); text-wrap: balance; min-height: 1.3em;
+           transition: opacity .5s; }
+  #respuesta { justify-self: center; width: min(640px, 80vw); margin-top: 1vh; font: 500 clamp(26px, 4.4vh, 46px) var(--letra);
+               color: var(--bianco); background: transparent; border: 0; border-bottom: 2px solid rgba(255,255,255,.35);
+               text-align: center; padding: .2em 0; outline: none; caret-color: var(--cielo); }
+  #respuesta:focus { border-color: var(--cielo); }
+  #respuesta::placeholder { color: rgba(255,255,255,.38); }
+  #pie { position: fixed; left: 0; right: 0; bottom: 6vh; text-align: center; font: 500 clamp(13px, 1.8vh, 17px) var(--mono);
+         letter-spacing: .06em; color: var(--nebbia); transition: opacity .5s; }
+  #pie b { color: var(--bianco); font-weight: 500; }
+  #saltar { position: fixed; right: 3vw; top: 3vh; font: 500 14px var(--mono); color: rgba(143,161,179,.7); letter-spacing: .06em; }
+  .vuela { position: fixed; font: 500 clamp(26px, 4.4vh, 46px) var(--letra); white-space: nowrap; pointer-events: none;
+           transition: left .8s cubic-bezier(.6, 0, .4, 1), top .8s cubic-bezier(.6, 0, .4, 1), transform .8s cubic-bezier(.6, 0, .4, 1), opacity .8s; }
+  .fuera { opacity: 0 !important; }
+  [hidden] { display: none !important; }
+</style>
+<script src="markai-esfera.js"></script>
+</head>
+<body>
+<div id="fondo"></div>
+<markai-esfera id="esfera" estado="riposo"></markai-esfera>
+<div class="centro" id="centro">
+  <div id="grande"></div>
+  <div id="chico"></div>
+  <input id="respuesta" hidden autocomplete="off" spellcheck="false" maxlength="40">
+</div>
+<div id="pie"></div>
+<div id="saltar"></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esfera = $("esfera"), grande = $("grande"), chico = $("chico"), respuesta = $("respuesta"), pie = $("pie");
+  const enviar = (datos) => window.webkit.messageHandlers.markai.postMessage(JSON.stringify(datos));
+  let textos = {}, preguntando = false, grabando = false, porDefecto = "";
+
+  // La frase se escribe palabra a palabra mientras la esfera habla (kit 3.4)
+  function escribir(texto) {
+    grande.innerHTML = "";
+    texto.split(" ").forEach((p, i) => {
+      const s = document.createElement("span");
+      s.textContent = p;
+      grande.append(s, " ");
+      setTimeout(() => s.classList.add("vista"), 140 * i);
+    });
+  }
+
+  function pieDePagina() {
+    if (grabando) pie.innerHTML = textos.oyendo || "";
+    else if (preguntando) pie.innerHTML = textos.contestar || "";
+    else pie.innerHTML = "";
+  }
+
+  // Lo contestado se escribe y vuela dentro de la esfera; la siguiente pregunta nace de ella
+  function volar(texto) {
+    const r = respuesta.getBoundingClientRect(), e = esfera.getBoundingClientRect();
+    const v = document.createElement("div");
+    v.className = "vuela"; v.textContent = texto;
+    document.body.append(v);
+    v.style.left = (r.left + r.width / 2 - v.offsetWidth / 2) + "px";
+    v.style.top = (r.top + r.height / 2 - v.offsetHeight / 2) + "px";
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      v.style.left = (e.left + e.width / 2 - v.offsetWidth / 2) + "px";
+      v.style.top = (e.top + e.height / 2 - v.offsetHeight / 2) + "px";
+      v.style.transform = "scale(.15)"; v.style.opacity = "0";
+    }));
+    setTimeout(() => { v.remove(); esfera.estado = "fatto"; }, 820);
+  }
+
+  function contestar(texto) {
+    texto = texto.trim() || porDefecto;
+    if (!texto) return;
+    preguntando = false;
+    respuesta.blur(); respuesta.hidden = true;
+    volar(texto);
+    chico.textContent = "";
+    pieDePagina();
+    enviar({ respuesta: texto });
+  }
+
+  // Órdenes de `bienvenida`
+  function recibir(o) {
+    if (o.textos) { textos = o.textos; $("saltar").textContent = textos.saltar || ""; }
+    if (o.lite) esfera.setAttribute("lite", "");
+    if ("habla" in o) {
+      preguntando = false; respuesta.hidden = true;
+      esfera.estado = "parla"; esfera.level = null;
+      escribir(o.habla); chico.textContent = o.chico || ""; pieDePagina();
+    }
+    if (o.calla) esfera.estado = preguntando ? "ascolta" : "riposo";
+    if ("pregunta" in o) {
+      preguntando = true; porDefecto = o.valor || "";
+      esfera.estado = "parla";
+      escribir(o.pregunta); chico.textContent = o.chico || "";
+      respuesta.value = ""; respuesta.placeholder = porDefecto; respuesta.hidden = false;
+      pieDePagina();
+    }
+    if (o.piensa) esfera.estado = "pensa";
+    if ("oido" in o) {  // lo que entendió de la voz: se escribe en el campo y se confirma con Intro
+      grabando = false; esfera.estado = "ascolta";
+      respuesta.value = o.oido; respuesta.focus(); pieDePagina();
+    }
+    if (o.fin) terminar();
+  }
+
+  // Al terminar, como login → escritorio: el texto se va, la esfera baja al dock y el escritorio aparece detrás
+  function terminar() {
+    preguntando = false;
+    $("centro").classList.add("fuera"); pie.classList.add("fuera"); $("saltar").classList.add("fuera");
+    esfera.estado = "fatto";
+    setTimeout(() => {
+      esfera.style.top = "calc(100% - 46px)";
+      esfera.style.transform = "translate(-50%, -50%) scale(.2)";
+      $("fondo").style.opacity = "0";
+    }, 500);
+    setTimeout(() => { esfera.classList.add("fuera"); esfera.style.transition += ", opacity .3s"; }, 1500);
+    setTimeout(() => enviar({ cerrada: true }), 1900);
+  }
+
+  // Mantén pulsado Espacio y habla (con el campo vacío) · o escribe
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") { ev.preventDefault(); enviar({ saltar: true }); return; }
+    if (!preguntando) return;
+    if (ev.key === " " && !respuesta.value) {
+      ev.preventDefault();
+      if (!ev.repeat && !grabando) { grabando = true; esfera.estado = "ascolta"; pieDePagina(); enviar({ voz: "empieza" }); }
+      return;
+    }
+    if (ev.key === "Enter") { ev.preventDefault(); contestar(respuesta.value); return; }
+    if (document.activeElement !== respuesta && ev.key.length === 1) respuesta.focus();
+  });
+  document.addEventListener("keyup", (ev) => {
+    if (ev.key === " " && grabando) { ev.preventDefault(); esfera.estado = "pensa"; pie.innerHTML = textos.entendiendo || ""; enviar({ voz: "acaba" }); }
+  });
+  respuesta.addEventListener("input", () => { if (grabando) respuesta.value = ""; });
+</script>
+</body>
+</html>

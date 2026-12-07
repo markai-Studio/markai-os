@@ -1,0 +1,10 @@
+[SddmGreeterTheme]
+Name=Markai OS
+Description=Entrada de Markai OS
+Author=Markai Studio
+License=GPL-3.0-or-later
+Type=sddm-theme
+Version=1
+MainScript=Main.qml
+ConfigFile=theme.conf
+QtVersion=6

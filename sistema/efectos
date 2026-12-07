@@ -1,0 +1,986 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""efectos · dice si este equipo da para los efectos completos o mejor los ligeros (kit, sección 5) y se los aplica a KWin.
+
+Se decide con datos reales, no con suposiciones:
+  1. Con qué dibuja KWin de verdad (su «supportInformation»). Si es por software (llvmpipe, softpipe, swrast,
+     QPainter o sin compositor) → ligeros siempre: el desenfoque por software se come la CPU (en la VM, la esfera
+     respirando = 92 % de un núcleo; en foros, kwin_wayland al 250-400 % con llvmpipe). Con gráfica de verdad
+     (crocus, iris, radeonsi, nouveau…) → puede ser completos.
+     Sin sesión de KWin (instalador, root): eglinfo -B y, si no, el controlador del núcleo en /sys/class/drm (y solo
+     cuenta una tarjeta con controlador 3D; simpledrm no vale).
+  2. Núcleos FÍSICOS (no hilos): el i7-3537U del Asus tiene 2 núcleos y 4 hilos. Con 1 núcleo → ligeros. El trabajo
+     del cristal lo hace la gráfica, no la CPU, así que 2 núcleos bastan (GNOME anima bien en ese mismo Asus).
+  3. Memoria: ≥ 7,3 GB vistos (8 GB nominales, requisito del PLAN). Menos → ligeros (la IA necesita esa memoria).
+
+Completos: cristal con desenfoque (moderado, sin ruido) y contraste detrás de barra, dock, menús y avisos; ventanas
+que se abren con escala 0,96 → 1, minimizar «aplastando» (squash, barato), escritorios que se deslizan, menús que
+aparecen deslizando; animaciones un 20 % más rápidas que las de serie.
+Ligeros: el mismo cristal pero casi opaco (Plasma usa solo «solid/» del tema cuando no hay desenfoque), sin
+desenfoque ni contraste, solo fundidos y duraciones ×0,6 (kit: «ligero»). Nada se dibuja a pantalla completa en reposo.
+
+El vidrio de las ventanas (JC 26/11, Kvantum: sistema/debian/tema/kvantum): completos → «Markai» (68 % con el
+desenfoque de KWin, como el panel derecho; JC 27/11: lo de dentro también de vidrio, 76 %);
+ligeros → «MarkaiLigero» (el mismo tinte como un velo al 93 %, sin
+desenfoque: lo barato que sigue siendo bonito). La barra de título, igual (66 % o 93 %). Solo se cambia lo que es de
+Markai: si la persona eligió otro tema de Kvantum u otro color de barra, se queda el suyo.
+La primera vez (vidrio_una_vez) se quitan de su configuración los colores claros de antes y el estilo «Breeze» que dejó
+el aspecto de Markai, solo si siguen tal cual los puso Markai; lo de antes queda en ~/.config/markai-vidrio-antes/ y
+«efectos --deshacer-vidrio» (o la actualización con --deshacer) lo devuelve. Revisión 26/11: devuelve solo los grupos
+y claves que quitó o cambió el vidrio (lo que la persona cambió después se queda) y deja la marca
+~/.config/markai-sin-vidrio: --aplicar ya no vuelve a poner el vidrio al entrar (para volver a tenerlo, se borra esa
+marca). Sin Kvantum, la primera vez no se da por hecha: se repite al entrar hasta que llegue.
+
+Lo que elija la persona manda (~/.config/markai-efectos, o /etc/markai/efectos para todo el equipo): «completos»,
+«ligeros» o «auto». Única excepción, por seguridad: con dibujo por software nunca se pone el desenfoque.
+
+Uso:
+  efectos             imprime «completos» o «ligeros» (lo usan la esfera del dock, la bienvenida y el instalador)
+  efectos --explicar  lo mismo con los motivos, en castellano
+  efectos --aplicar   lo aplica a KWin de esta sesión (al entrar, desde /etc/xdg/autostart). Si no cambió, no hace nada.
+  efectos --reponer-vidrio   vuelve al vidrio si el aspecto claro/oscuro de Preferencias puso el Breeze opaco (lo llama
+                      la unidad markai-vidrio.path al cambiar kdeglobals o plasmarc); JC 30/11: Breeze claro → el
+                      cristal claro de Markai, Breeze oscuro → el oscuro; el claro de Markai elegido se queda.
+                      VM 2912: claro u oscuro sale del esquema que acaba de ponerse (también ~/.config/kdedefaults) y
+                      se repite hasta que KDE deja de escribir
+  efectos --deshacer-vidrio   devuelve los colores y el estilo de ventanas de antes del vidrio (vale al volver a entrar)
+                      y no lo vuelve a poner; con --sin-marca (la actualización con --deshacer), sin esa marca
+  efectos --vidrio-sistema KDEGLOBALS COLORES   (root, la actualización) pone en /etc/xdg/kdeglobals los colores del
+                      vidrio y el estilo Kvantum, solo en los grupos que siguen siendo los de Markai de antes
+  efectos --ocultar-sistema KDEGLOBALS   (root, la instalación y la actualización) esconde de Preferencias lo que dice KDE
+                      o no le sirve a una persona normal (CONFIGURACION_OCULTA); no pisa lo que ya diga el archivo
+GTK (2912e): --aplicar y --reponer-vidrio ponen gtk-application-prefer-dark-theme en ~/.config/gtk-3.0 y gtk-4.0
+(settings.ini) según el aspecto: oscuro con el cristal oscuro, claro con el claro (antes /etc/xdg lo dejaba siempre oscuro).
+JC 02/12: --aplicar y --reponer-vidrio ponen también la regla de ventana «markai-vidrio» en ~/.config/kwinrulesrc (88 % /
+95 %): vidrio para las ventanas QtQuick (Configurar escritorio y fondo, Preferencias…) que Kvantum no alcanza;
+--deshacer-vidrio la quita.
+Solo lee el equipo; --aplicar escribe en ~/.config (kwinrc, kwinrulesrc, kdeglobals, Kvantum) y pide a KWin que relea. Sin permisos.
+"""
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+SOFTWARE = ("llvmpipe", "softpipe", "swrast", "lavapipe", "software rasterizer", "qpainter")
+CONTROLADORES_3D = {"i915", "xe", "amdgpu", "radeon", "nouveau", "nvidia", "virtio_gpu_3d"}
+MEMORIA_MINIMA_GB = 7.3  # 8 GB nominales: el núcleo y el firmware se quedan unos cientos de MB
+NUCLEOS_MINIMOS = 2
+VERSION = "v3.2"  # súbela al cambiar AJUSTES o el vidrio: así --aplicar los vuelve a escribir en cada equipo
+
+# Qué escribe --aplicar. [archivo, grupo, clave] → valor para completos / ligeros.
+AJUSTES = [
+    # Cristal: desenfoque moderado y sin ruido (el ruido obliga a otra pasada), contraste para que el texto se lea
+    ("kwinrc", "Plugins", "blurEnabled", "true", "false"),
+    ("kwinrc", "Plugins", "contrastEnabled", "true", "false"),
+    ("kwinrc", "Effect-blur", "BlurStrength", "7", "7"),
+    ("kwinrc", "Effect-blur", "NoiseStrength", "0", "0"),
+    # Abrir y cerrar ventanas: escala (kit 3.5: 0,96 → 1) o, en ligeros, fundido
+    ("kwinrc", "Plugins", "scaleEnabled", "true", "false"),
+    ("kwinrc", "Plugins", "fadeEnabled", "false", "true"),
+    ("kwinrc", "Effect-scale", "InScale", "0.96", "0.96"),
+    ("kwinrc", "Effect-scale", "OutScale", "0.96", "0.96"),
+    # Minimizar: «squash» (barato: deforma la ventana entera, sin malla como la lámpara mágica); en ligeros, nada
+    ("kwinrc", "Plugins", "squashEnabled", "true", "false"),
+    ("kwinrc", "Plugins", "magiclampEnabled", "false", "false"),
+    # Cambiar de escritorio: deslizar; en ligeros, fundido
+    ("kwinrc", "Plugins", "slideEnabled", "true", "false"),
+    ("kwinrc", "Plugins", "fadedesktopEnabled", "false", "true"),
+    # Menús y avisos: aparecen deslizando desde la barra o el dock; en ligeros, solo fundido
+    ("kwinrc", "Plugins", "slidingpopupsEnabled", "true", "false"),
+    ("kwinrc", "Plugins", "fadingpopupsEnabled", "true", "true"),
+    ("kwinrc", "Plugins", "maximizeEnabled", "true", "false"),
+    # Nunca: los que dibujan sin parar o mueven mallas (gastan aunque no se note)
+    ("kwinrc", "Plugins", "wobblywindowsEnabled", "false", "false"),
+    ("kwinrc", "Plugins", "translucencyEnabled", "false", "false"),
+    ("kwinrc", "Plugins", "showfpsEnabled", "false", "false"),
+    # Velocidad: 1 = la de serie; 0,8 = un poco más rápida; 0,6 = la del kit en ligero
+    ("kdeglobals", "KDE", "AnimationDurationFactor", "0.8", "0.6"),
+]
+
+
+# El vidrio de las ventanas (JC 26/11). Kvantum: el tema según los efectos; solo si el que hay es de Markai (si la persona
+# puso otro, se queda el suyo). La barra de título (decoración Breeze): el tinte al 66 % (lectura de Vidrio.qml) con
+# desenfoque y al 93 % sin él; los valores de antes también son «de Markai» (negro al 84 %).
+KVANTUM = {"completos": "Markai", "ligeros": "MarkaiLigero"}
+TITULO = {"completos": "10,13,23,168", "ligeros": "10,13,23,237"}
+# JC 30/11: el cristal claro (esquema «MarkaiClaro», aspecto org.markai.os.claro): sus temas de Kvantum y su barra de
+# título (el tinte blanco frío al 64 %, como el cuerpo de la ventana; sin desenfoque, 93 %). JC 30/11 («demasiado
+# opaco, no cristal»): antes, niebla al 74 %; esos valores siguen siendo «de Markai» y se cambian por los de ahora.
+ESQUEMA_CLARO = "MarkaiClaro"
+KVANTUM_CLARO = {"completos": "MarkaiClaro", "ligeros": "MarkaiClaroLigero"}
+TITULO_CLARO = {"completos": "250,251,254,143", "ligeros": "250,251,254,237"}
+TITULO_CLARO_DE_ANTES = ("236,240,247,189", "236,240,247,237")
+ASPECTO = {"oscuro": "org.markai.os", "claro": "org.markai.os.claro"}
+TITULO_DE_MARKAI = set(TITULO.values()) | set(TITULO_CLARO.values()) | set(TITULO_CLARO_DE_ANTES) | {
+    "0,0,0,215", "18,18,20,215", "0,0,0,214", "18,18,20,214"}
+CLAVES_TITULO = [("Colors:Header", "BackgroundNormal"), ("Colors:Header][Inactive", "BackgroundNormal"),
+                 ("WM", "activeBackground"), ("WM", "inactiveBackground")]
+# Los colores claros de Markai de antes del vidrio (31/10–26/11), por grupo: un grupo que aún los tiene es de Markai,
+# no de la persona (lo copió el aspecto de Markai al entrar la primera vez). Se quita y vale el de ahora (/etc/xdg).
+COLORES_DE_ANTES = {"Colors:Button": "245,245,245", "Colors:Complementary": "0,0,0", "Colors:Header": "0,0,0,215",
+                    "Colors:Header][Inactive": "18,18,20,215", "Colors:Selection": "225,225,225",
+                    "Colors:Tooltip": "18,18,20", "Colors:View": "255,255,255", "Colors:Window": "246,246,246"}
+WM_DE_ANTES = {"activeBackground": "0,0,0,214", "inactiveBackground": "18,18,20,214"}
+WM_CLAVES = ("activeBackground", "activeBlend", "activeForeground", "inactiveBackground", "inactiveBlend",
+             "inactiveForeground")
+VIDRIO_VERSION = "1"
+VIDRIO_ARCHIVOS = ("kdeglobals", "kdedefaults/kdeglobals", "Kvantum/kvantum.kvconfig")
+SIN_VIDRIO = "markai-sin-vidrio"   # en ~/.config: la persona quitó el vidrio; --aplicar no lo vuelve a poner
+
+# JC 02/12 («Configurar escritorio y fondo» se ve vieja: opaca, no como las demás). Las ventanas de Plasma y de KDE hechas
+# con QtQuick (la de Configurar escritorio y fondo, Preferencias del sistema, Centro de información, Monitor del sistema,
+# los módulos sueltos, el selector de emojis) las pinta Kirigami con el color de fondo OPACO del esquema; Kvantum solo
+# da el vidrio a las ventanas de widgets. Cambiar el alfa del esquema lo heredarían también las de Kvantum (el vidrio se
+# sumaría dos veces: probado en la VM, KCalc se volvía casi invisible) y KWin 6.6 no deja forzar el desenfoque a una
+# ventana que no lo pide. Lo que sí hay: la regla de ventana «opacidad» de KWin, que solo toca las clases de la lista
+# (nunca las de Kvantum). Va sin desenfoque, así que lo justo para leerse con cualquier cosa detrás: 88 % con efectos
+# completos; 95 % en ligeros (el velo de los temas de Kvantum sin desenfoque, que además no gasta nada).
+REGLA_QML = "markai-vidrio"
+OPACIDAD_QML = {"completos": 88, "ligeros": 95}
+CLASES_QML = (r"^(org\.kde\.plasmashell|systemsettings|org\.kde\.kinfocenter|kcm_.*|org\.kde\.plasma-systemmonitor|"
+              r"org\.kde\.plasma\.emojier)$")
+
+
+def leer(cmd, espera=4):
+    """Salida de un programa, o "" si no está, falla o tarda."""
+    if not shutil.which(cmd[0]):
+        return ""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=espera).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def nucleos_fisicos():
+    """Núcleos de verdad: parejas (paquete, núcleo) distintas en /sys. Los hilos (HT/SMT) no cuentan."""
+    vistos = set()
+    for cpu in pathlib.Path("/sys/devices/system/cpu").glob("cpu[0-9]*/topology"):
+        try:
+            paquete = (cpu / "physical_package_id").read_text().strip()
+            nucleo = (cpu / "core_id").read_text().strip()
+        except OSError:
+            continue
+        # En ARM (la VM) el paquete puede valer -1 y core_id repetirse por grupo: entonces cada CPU es un núcleo
+        vistos.add((paquete, nucleo) if paquete != "-1" else (cpu.parent.name, ""))
+    return len(vistos) or (os.cpu_count() or 1)
+
+
+def memoria_gb():
+    try:
+        return int(next(l.split()[1] for l in open("/proc/meminfo") if l.startswith("MemTotal"))) / 1024**2
+    except (OSError, StopIteration, ValueError):
+        return 0.0
+
+
+def renderizador():
+    """(nombre del renderizador, por software sí/no, de dónde sale el dato)."""
+    info = leer(["qdbus6", "org.kde.KWin", "/KWin", "supportInformation"]) or leer(["qdbus", "org.kde.KWin", "/KWin", "supportInformation"])
+    if not info:
+        crudo = leer(["busctl", "--user", "call", "org.kde.KWin", "/KWin", "org.kde.KWin", "supportInformation"])
+        info = crudo.encode().decode("unicode_escape", "ignore") if crudo else ""
+    if info:
+        if re.search(r"Compositing is (not active|disabled)|No compositing", info, re.I) or "QPainter" in info:
+            return "sin compositor o QPainter", True, "KWin"
+        m = re.search(r"OpenGL renderer string:\s*(.+)", info)
+        if m:
+            nombre = m.group(1).strip()
+            return nombre, any(s in nombre.lower() for s in SOFTWARE), "KWin"
+    egl = leer(["eglinfo", "-B"], espera=6)
+    m = re.search(r"OpenGL (?:core profile |ES profile )?renderer:\s*(.+)", egl)
+    if m:
+        nombre = m.group(1).strip()
+        return nombre, any(s in nombre.lower() for s in SOFTWARE), "eglinfo"
+    controladores = set()
+    for tarjeta in pathlib.Path("/sys/class/drm").glob("card[0-9]*"):
+        enlace = tarjeta / "device/driver"
+        if enlace.exists():
+            controladores.add(os.path.basename(os.path.realpath(enlace)))
+    reales = controladores & CONTROLADORES_3D
+    if reales:
+        return "controlador " + ", ".join(sorted(reales)), False, "/sys (sin comprobar el renderizador)"
+    return "sin gráfica 3D (" + (", ".join(sorted(controladores)) or "nada") + ")", True, "/sys"
+
+
+def elegido():
+    """Lo que eligió la persona (~/.config/markai-efectos) o, si no, el equipo (/etc/markai/efectos)."""
+    for archivo in (pathlib.Path.home() / ".config/markai-efectos", pathlib.Path("/etc/markai/efectos")):
+        try:
+            valor = archivo.read_text().strip()
+        except OSError:
+            continue
+        if valor in ("completos", "ligeros", "auto"):
+            return valor, str(archivo)
+    return "auto", None
+
+
+def decidir():
+    """(decisión, motivos)."""
+    nombre, software, fuente = renderizador()
+    nucleos = nucleos_fisicos()
+    memoria = memoria_gb()
+    motivos = [f"dibuja con: {nombre} (dato de {fuente}){' · POR SOFTWARE' if software else ''}",
+               f"núcleos físicos: {nucleos} (hilos: {os.cpu_count()})",
+               f"memoria: {memoria:.1f} GB"]
+    automatico = "completos" if (not software and nucleos >= NUCLEOS_MINIMOS and memoria >= MEMORIA_MINIMA_GB) else "ligeros"
+    valor, origen = elegido()
+    if valor == "auto":
+        motivos.append(f"decidido solo: {automatico}")
+        return automatico, motivos
+    if valor == "completos" and software:
+        motivos.append(f"elegido «completos» en {origen}, pero se dibuja por software: ligeros para no comerse la CPU")
+        return "ligeros", motivos
+    motivos.append(f"elegido en {origen}: {valor} (solo, saldría {automatico})")
+    return valor, motivos
+
+
+def configuracion():
+    return pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config"))
+
+
+def grupos_ini(texto):
+    """[(grupo, [líneas])] de un archivo de KDE; «[Colors:Header][Inactive]» → «Colors:Header][Inactive». El primero
+    (None) es lo de antes del primer grupo."""
+    grupos = [(None, [])]
+    for linea in texto.splitlines():
+        if linea.startswith("[") and linea.rstrip().endswith("]"):
+            grupos.append((linea.strip()[1:-1], []))
+        else:
+            grupos[-1][1].append(linea)
+    return grupos
+
+
+def clave_de(linea):
+    return linea.split("=", 1)[0].strip() if "=" in linea and not linea.lstrip().startswith("#") else None
+
+
+def valor_ini(texto, grupo, clave):
+    for nombre, lineas in grupos_ini(texto):
+        if nombre == grupo:
+            for linea in lineas:
+                if clave_de(linea) == clave:
+                    return linea.split("=", 1)[1].strip()
+    return ""
+
+
+def unir_ini(grupos):
+    salida = []
+    for nombre, lineas in grupos:
+        if nombre is not None:
+            salida.append(f"[{nombre}]")
+        salida.extend(lineas)
+    return "\n".join(salida).strip("\n") + "\n"
+
+
+def escribir_ini(ruta, texto):
+    """Escribe entero o nada (a un archivo aparte y luego se cambia de nombre)."""
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ruta.with_name(ruta.name + ".markai-tmp")
+    tmp.write_text(texto)
+    os.replace(tmp, ruta)
+
+
+def tiene_clave(texto, grupo, clave):
+    return any(nombre == grupo and any(clave_de(l) == clave for l in lineas) for nombre, lineas in grupos_ini(texto))
+
+
+def con_valor(texto, grupo, clave, valor):
+    """El texto de un archivo de KDE con grupo/clave = valor (crea el grupo si no está) sin tocar lo demás. Con valor
+    None, quita esa clave (y el grupo, si se queda vacío)."""
+    grupos = grupos_ini(texto)
+    for n, (nombre, lineas) in enumerate(grupos):
+        if nombre == grupo:
+            for i, linea in enumerate(lineas):
+                if clave_de(linea) == clave:
+                    if valor is None:
+                        del lineas[i]
+                        if not any(l.strip() for l in lineas):
+                            del grupos[n]
+                    else:
+                        lineas[i] = f"{clave}={valor}"
+                    break
+            else:
+                if valor is None:
+                    return texto
+                while lineas and not lineas[-1].strip():
+                    lineas.pop()
+                lineas.extend([f"{clave}={valor}", ""])
+            break
+    else:
+        if valor is None:
+            return texto
+        if grupos[-1][1] and grupos[-1][1][-1].strip():
+            grupos[-1][1].append("")
+        grupos.append((grupo, [f"{clave}={valor}", ""]))
+    return unir_ini(grupos)
+
+
+def poner_valor(ruta, grupo, clave, valor):
+    """Escribe grupo/clave en un archivo de KDE (crea el grupo si no está) sin tocar lo demás."""
+    try:
+        texto = ruta.read_text()
+    except OSError:
+        texto = ""
+    escribir_ini(ruta, con_valor(texto, grupo, clave, valor))
+
+
+# 2912e: lo que Preferencias esconde para una persona normal (clave del módulo = false). Nada de red, sonido, pantalla,
+# bluetooth, impresoras ni tableta: eso sí es de uso diario.
+CONFIGURACION_OCULTA = ("kcm_about-distro", "kcm_feedback", "kcm_kwinrules", "kcm_gamecontroller", "kcm_kded",
+                        "kcm_kwin_scripts")
+
+
+def ocultar_sistema(ruta):
+    """Pone [KDE Control Module Restrictions] en `ruta` (el kdeglobals del equipo). Lo que el archivo ya diga de una
+    clave se respeta. Devuelve cuántas claves añadió."""
+    try:
+        texto = ruta.read_text()
+    except OSError:
+        texto = ""
+    n = 0
+    for modulo in CONFIGURACION_OCULTA:
+        if not tiene_clave(texto, "KDE Control Module Restrictions", modulo):
+            texto = con_valor(texto, "KDE Control Module Restrictions", modulo, "false")
+            n += 1
+    if n:
+        escribir_ini(ruta, texto)
+    return n
+
+
+def gtk_segun_aspecto():
+    """2912e: GTK (Firefox, Gwenview no; los programas GTK) oscuro solo con el cristal oscuro. Escribe prefer-dark en
+    ~/.config/gtk-3.0 y gtk-4.0 sin tocar las demás claves. Devuelve si cambió algo."""
+    valor = "false" if es_claro() else "true"
+    cambio = False
+    for g in ("gtk-3.0", "gtk-4.0"):
+        ruta = configuracion() / g / "settings.ini"
+        try:
+            texto = ruta.read_text()
+        except OSError:
+            texto = ""
+        if valor_ini(texto, "Settings", "gtk-application-prefer-dark-theme") != valor:
+            poner_valor(ruta, "Settings", "gtk-application-prefer-dark-theme", valor)
+            cambio = True
+    return cambio
+
+
+# JC 02/12: el terminal (Konsole) también de vidrio. Cuatro perfiles de /usr/share/konsole (los dibuja
+# debian/tema/konsole/generar.py): el esquema de cada uno lleva la opacidad y el desenfoque (80 % con desenfoque en
+# completos; 93 % sin él en ligeros) y los colores claros u oscuros.
+KONSOLE = {(False, "completos"): "Markai.profile", (False, "ligeros"): "MarkaiLigero.profile",
+           (True, "completos"): "MarkaiClaro.profile", (True, "ligeros"): "MarkaiClaroLigero.profile"}
+
+
+def konsole_segun_aspecto(decision):
+    """El perfil por defecto de Konsole de esta persona va con el aspecto (claro u oscuro) y los efectos del equipo.
+    Solo se toca si el perfil que ve Konsole es uno de los cuatro de Markai (o ninguno, que en el equipo es «Markai»):
+    el perfil que la persona eligió en Konsole se respeta. Escribe solo ~/.config/konsolerc. Devuelve si cambió algo."""
+    if sin_vidrio():
+        return False
+    nombre = KONSOLE[(es_claro(), decision if decision in ("completos", "ligeros") else "ligeros")]
+    if not (pathlib.Path(os.environ.get("MARKAI_PERFILES_KONSOLE", "/usr/share/konsole")) / nombre).exists():
+        return False   # sin los perfiles de Markai (Konsole sin instalar o actualización a medias)
+    actual = valor_efectivo("konsolerc", "Desktop Entry", "DefaultProfile")
+    if (actual and actual not in KONSOLE.values()) or actual == nombre:
+        return False
+    poner_valor(configuracion() / "konsolerc", "Desktop Entry", "DefaultProfile", nombre)
+    return True
+
+
+def quitar_konsole():
+    """--deshacer-vidrio: el perfil por defecto que puso Markai en la configuración de la persona, fuera (si lo cambió
+    ella, se queda). Devuelve si quitó algo."""
+    ruta = configuracion() / "konsolerc"
+    try:
+        texto = ruta.read_text()
+    except OSError:
+        return False
+    if valor_ini(texto, "Desktop Entry", "DefaultProfile") not in KONSOLE.values():
+        return False
+    escribir_ini(ruta, con_valor(texto, "Desktop Entry", "DefaultProfile", None))
+    return True
+
+
+def hay_kvantum():
+    """¿Está el estilo Kvantum para Qt 6? (qt6-style-kvantum; sin él las ventanas siguen con Breeze)."""
+    if os.environ.get("MARKAI_HAY_KVANTUM"):
+        return os.environ["MARKAI_HAY_KVANTUM"] == "1"
+    return any(pathlib.Path("/usr/lib").glob("*/qt6/plugins/styles/libkvantum.so")) or \
+        pathlib.Path("/usr/lib/qt6/plugins/styles/libkvantum.so").exists()
+
+
+def capas(archivo):
+    """Los archivos de KDE de `archivo` en el orden en que KDE los lee: el de la persona, el del aspecto (VM 2912, 30/11:
+    al poner un aspecto, Plasma escribe su esquema y su estilo de Plasma en ~/.config/kdedefaults y los QUITA del de la
+    persona) y los del equipo (XDG_CONFIG_DIRS, /etc/xdg)."""
+    cfg = configuracion()
+    rutas = [cfg / archivo, cfg / "kdedefaults" / archivo]
+    for d in os.environ.get("XDG_CONFIG_DIRS", "/etc/xdg").split(":"):
+        r = pathlib.Path(d) / archivo
+        if d and r not in rutas:
+            rutas.append(r)
+    return rutas
+
+
+def valor_efectivo(archivo, grupo, clave):
+    """El valor que ve KDE (el primero que haya, por capas). Lo de ahora, nunca uno recordado."""
+    for ruta in capas(archivo):
+        try:
+            valor = valor_ini(ruta.read_text(), grupo, clave)
+        except OSError:
+            continue
+        if valor:
+            return valor
+    return ""
+
+
+def esquema_aplicado():
+    return valor_efectivo("kdeglobals", "General", "ColorScheme")
+
+
+def es_claro():
+    """¿Tiene la persona el cristal claro de Markai (esquema «MarkaiClaro», como lo lee KDE)?"""
+    return esquema_aplicado() == ESQUEMA_CLARO
+
+
+def es_luz(rgb):
+    """¿Es un fondo claro? («r,g,b[,a]»; vacío o raro: no)."""
+    try:
+        r, g, b = (int(x) for x in rgb.split(",")[:3])
+    except ValueError:
+        return False
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 127
+
+
+def reiniciar_plasma():
+    """JC 02/12 («casillas raras» en Configurar escritorio y fondo): Kvantum lee su tema al abrirse el programa y no lo
+    vuelve a leer al cambiarlo (probado en la VM: ni cambiando la clave ni con el aviso de cambio de estilo de KDE). Con
+    Plasma ya abierto, tras pasar de claro a oscuro (o de «Markai» a «MarkaiLigero» la primera vez), sus ventanas QtQuick
+    seguían con las piezas del tema de antes: casillas sin borde sobre fondo claro, campos negros. Se reinicia Plasma
+    (try-restart: solo si su unidad está en marcha; un instante de parpadeo en el panel). Nunca desde las pruebas
+    (MARKAI_SIN_REINICIO, o una configuración que no es la de la sesión: XDG_CONFIG_HOME aparte)."""
+    if os.environ.get("MARKAI_SIN_REINICIO") or configuracion() != pathlib.Path.home() / ".config":
+        return
+    # revisión 02/12: sin esperar, y solo con Plasma ya en marcha (no a mitad de su arranque en la primera entrada)
+    if leer(["systemctl", "--user", "is-active", "plasma-plasmashell.service"]).strip() != "active":
+        return
+    leer(["systemctl", "--user", "--no-block", "try-restart", "plasma-plasmashell.service"])
+    # JC 07/12 (beta 0512, foto): tras pasar a claro, la ventana «Cargar archivos» de Firefox salía mitad oscura (barra,
+    # lugares y campos) y mitad clara (la lista). La dibuja el portal de KDE, que también lee Kvantum solo al abrirse:
+    # se reinicia con Plasma (try-restart: solo si está en marcha; la próxima ventana ya sale con el tema nuevo)
+    leer(["systemctl", "--user", "--no-block", "try-restart", "plasma-xdg-desktop-portal-kde.service"])
+
+
+def vidrio(decision, claro=None):
+    """El vidrio de las ventanas según los efectos: tema de Kvantum y opacidad de la barra de título. Solo lo de Markai.
+    JC 30/11: con el esquema claro de Markai, los temas y la barra del cristal claro (claro=None: lo mira aquí)."""
+    if claro is None:
+        claro = es_claro()
+    temas, titulo = (KVANTUM_CLARO, TITULO_CLARO) if claro else (KVANTUM, TITULO)
+    cfg = configuracion()
+    kv = cfg / "Kvantum/kvantum.kvconfig"
+    try:
+        actual = valor_ini(kv.read_text(), "General", "theme")
+    except OSError:
+        actual = ""
+    if actual in ("", *KVANTUM.values(), *KVANTUM_CLARO.values()) and actual != temas[decision]:
+        poner_valor(kv, "General", "theme", temas[decision])
+        reiniciar_plasma()   # JC 02/12: Kvantum no cambia de tema en un programa que ya está abierto (ver reiniciar_plasma)
+    kg = cfg / "kdeglobals"
+    for grupo, clave in CLAVES_TITULO:
+        try:
+            actual = valor_ini(kg.read_text(), grupo, clave)
+        except OSError:
+            actual = ""
+        if (actual == "" or actual in TITULO_DE_MARKAI) and actual != titulo[decision]:
+            poner_valor(kg, grupo, clave, titulo[decision])
+    ventanas_qml(decision)   # JC 02/12: las ventanas QtQuick (Configurar escritorio y fondo…) también de vidrio
+
+
+def reglas_de_ventana(texto):
+    """Los nombres de las reglas de kwinrulesrc (la clave «rules», o los grupos 1…count del formato de antes)."""
+    reglas = [r for r in valor_ini(texto, "General", "rules").split(",") if r]
+    cuenta = valor_ini(texto, "General", "count")
+    if not reglas and cuenta.isdigit():
+        reglas = [str(i) for i in range(1, int(cuenta) + 1)]
+    return reglas
+
+
+def pedir_a_kwin_que_relea():
+    leer(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"]) or leer(
+        ["busctl", "--user", "call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure"])
+
+
+def ventanas_qml(decision):
+    """JC 02/12: la regla de KWin que da vidrio a las ventanas QtQuick (REGLA_QML) en ~/.config/kwinrulesrc, con la
+    opacidad de OPACIDAD_QML. Se añade a las reglas que ya tenga la persona (sin tocarlas) y se pide a KWin que relea.
+    Sin cambios, no escribe. Devuelve si cambió algo."""
+    ruta = configuracion() / "kwinrulesrc"
+    try:
+        texto = ruta.read_text()
+    except OSError:
+        texto = ""
+    reglas = reglas_de_ventana(texto)
+    if REGLA_QML not in reglas:
+        reglas.append(REGLA_QML)
+    opacidad = str(OPACIDAD_QML[decision])
+    valores = {"Description": "Markai: cristal en las ventanas de Plasma hechas con QtQuick", "wmclass": CLASES_QML,
+               "wmclasscomplete": "false", "wmclassmatch": "3", "types": "33",
+               "opacityactive": opacidad, "opacityactiverule": "2",
+               "opacityinactive": opacidad, "opacityinactiverule": "2"}
+    nuevo = con_valor(texto, "General", "rules", ",".join(reglas))
+    nuevo = con_valor(nuevo, "General", "count", str(len(reglas)))
+    for clave, valor in valores.items():
+        nuevo = con_valor(nuevo, REGLA_QML, clave, valor)
+    if nuevo == texto:
+        return False
+    escribir_ini(ruta, nuevo)
+    pedir_a_kwin_que_relea()
+    return True
+
+
+def quitar_ventanas_qml():
+    """Quita la regla de ventana de Markai (REGLA_QML) y deja las demás. Devuelve si había algo que quitar."""
+    ruta = configuracion() / "kwinrulesrc"
+    try:
+        texto = ruta.read_text()
+    except OSError:
+        return False
+    reglas = reglas_de_ventana(texto)
+    if REGLA_QML not in reglas and not any(n == REGLA_QML for n, _ in grupos_ini(texto)):
+        return False
+    reglas = [r for r in reglas if r != REGLA_QML]
+    nuevo = unir_ini([g for g in grupos_ini(texto) if g[0] != REGLA_QML])
+    nuevo = con_valor(nuevo, "General", "rules", ",".join(reglas))
+    nuevo = con_valor(nuevo, "General", "count", str(len(reglas)))
+    escribir_ini(ruta, nuevo)
+    pedir_a_kwin_que_relea()
+    return True
+
+
+def vidrio_una_vez():
+    """La primera vez con el vidrio: fuera de ~/.config/kdeglobals y ~/.config/kdedefaults/kdeglobals los colores claros
+    y el estilo «Breeze» que dejó Markai, solo si siguen tal cual (lo cambiado a mano se queda). Antes, copia de esos
+    archivos en ~/.config/markai-vidrio-antes (deshacer_vidrio los devuelve)."""
+    cfg = configuracion()
+    marca = cfg / "markai-vidrio-aplicado"
+    try:
+        if marca.read_text().strip() == VIDRIO_VERSION:
+            return False
+    except OSError:
+        pass
+    if sin_vidrio():
+        return False
+    antes = cfg / "markai-vidrio-antes"
+    if not (antes / "habia").exists():
+        habia = []
+        for a in VIDRIO_ARCHIVOS:
+            if (cfg / a).is_file():
+                (antes / a).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(cfg / a, antes / a)
+                habia.append(a)
+        antes.mkdir(parents=True, exist_ok=True)
+        (antes / "habia").write_text("".join(f"{a}\n" for a in habia) or "\n")
+    # revisión 26/11: lo que se quita, clave a clave (deshacer_vidrio devuelve solo eso, no el archivo entero)
+    quitado = _quitado(antes) or {}
+    nuevos = []
+    for a in ("kdeglobals", "kdedefaults/kdeglobals"):
+        ruta = cfg / a
+        try:
+            texto = ruta.read_text()
+        except OSError:
+            continue
+        q = quitado.setdefault(a, {})
+
+        def apuntar(nombre, valores):
+            for k, v in valores.items():
+                q.setdefault(nombre, {}).setdefault(k, v)   # lo primero que se quitó: lo de la persona
+        grupos = []
+        for nombre, lineas in grupos_ini(texto):
+            valores = {clave_de(l): l.split("=", 1)[1].strip() for l in lineas if clave_de(l)}
+            if nombre in COLORES_DE_ANTES and valores.get("BackgroundNormal") == COLORES_DE_ANTES[nombre]:
+                apuntar(nombre, valores)
+                continue   # el grupo claro de Markai, intacto: vale el de ahora
+            if nombre == "WM" and any(k in valores for k in WM_DE_ANTES) and \
+                    all(valores.get(k, v) == v for k, v in WM_DE_ANTES.items()):
+                apuntar(nombre, {k: v for k, v in valores.items() if k in WM_CLAVES})
+                lineas = [l for l in lineas if clave_de(l) not in WM_CLAVES]
+            if nombre == "KDE" and valores.get("widgetStyle") == "Breeze" and hay_kvantum():
+                apuntar(nombre, {"widgetStyle": "Breeze"})
+                lineas = [l for l in lineas if clave_de(l) != "widgetStyle"]
+            grupos.append((nombre, lineas))
+        nuevo = unir_ini(grupos)
+        if nuevo != texto:
+            nuevos.append((ruta, nuevo))
+    escribir_ini(antes / "quitado.json", json.dumps(quitado, ensure_ascii=False))   # antes de tocar nada
+    for ruta, nuevo in nuevos:
+        escribir_ini(ruta, nuevo)
+    if hay_kvantum():   # revisión 26/11: sin Kvantum no se da por hecha (se quita «Breeze» cuando llegue)
+        marca.write_text(VIDRIO_VERSION + "\n")
+    return True
+
+
+def sin_vidrio():
+    """¿Dijo la persona que no quiere el vidrio? (la marca la deja deshacer_vidrio; --aplicar la respeta)."""
+    return (configuracion() / SIN_VIDRIO).exists()
+
+
+def _quitado(antes):
+    """{archivo: {grupo: {clave: valor}}} de lo que quitó vidrio_una_vez, o None si no se apuntó (versión de antes)."""
+    try:
+        d = json.loads((antes / "quitado.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict):
+        return None
+    return {a: {g: {str(k): str(v) for k, v in c.items()} for g, c in gs.items() if isinstance(c, dict)}
+            for a, gs in d.items() if isinstance(gs, dict)}
+
+
+def deshacer_vidrio(marca=True):
+    """Devuelve lo que había antes del vidrio, solo lo que tocó el vidrio (revisión 26/11): las claves que quitó
+    vidrio_una_vez (si siguen sin estar: lo que la persona puso después se queda), la barra de título y el tema de
+    Kvantum si siguen siendo los del vidrio. Deja la marca de «no quiere vidrio» (salvo marca=False: lo quita la
+    actualización con --deshacer, no la persona): al volver a entrar no se pone otra vez. False si no había nada
+    guardado que devolver."""
+    cfg = configuracion()
+    antes = cfg / "markai-vidrio-antes"
+    quitar_ventanas_qml()   # JC 02/12: también si no hay copia de antes (la regla no cambia nada de lo de la persona)
+    quitar_konsole()
+    if marca:
+        cfg.mkdir(parents=True, exist_ok=True)
+        (cfg / SIN_VIDRIO).write_text("La persona quitó el vidrio (efectos --deshacer-vidrio). Bórrala para volver a "
+                                      "tenerlo.\n")
+    try:
+        habia = [l for l in (antes / "habia").read_text().splitlines() if l]
+    except OSError:
+        return False
+
+    def de_antes(a):
+        try:
+            return (antes / a).read_text() if a in habia else ""
+        except OSError:
+            return ""
+    quitado = _quitado(antes)
+    if quitado is None:   # guardado por una versión de antes: lo que había y ya no está
+        quitado = {a: {g: {clave_de(l): l.split("=", 1)[1].strip() for l in ls if clave_de(l)}
+                       for g, ls in grupos_ini(de_antes(a)) if g}
+                   for a in ("kdeglobals", "kdedefaults/kdeglobals")}
+    for a in ("kdeglobals", "kdedefaults/kdeglobals"):
+        ruta = cfg / a
+        try:
+            texto = ruta.read_text()
+        except OSError:
+            texto = ""
+        nuevo = texto
+        if a == "kdeglobals":   # la barra de título: si sigue la del vidrio, la de antes (o ninguna)
+            viejo = de_antes(a)
+            for grupo, clave in CLAVES_TITULO:
+                if valor_ini(nuevo, grupo, clave) in (*TITULO.values(), *TITULO_CLARO.values(), *TITULO_CLARO_DE_ANTES):
+                    nuevo = con_valor(nuevo, grupo, clave,
+                                      valor_ini(viejo, grupo, clave) if tiene_clave(viejo, grupo, clave) else None)
+        for grupo, claves in quitado.get(a, {}).items():
+            for clave, valor in claves.items():
+                if not tiene_clave(nuevo, grupo, clave):
+                    nuevo = con_valor(nuevo, grupo, clave, valor)
+        if nuevo != texto:
+            escribir_ini(ruta, nuevo)
+    kv = cfg / "Kvantum/kvantum.kvconfig"
+    try:
+        actual = valor_ini(kv.read_text(), "General", "theme")
+    except OSError:
+        actual = ""
+    if actual in (*KVANTUM.values(), *KVANTUM_CLARO.values()):   # el tema del vidrio: el de antes; si lo puso Markai, fuera
+        viejo = de_antes("Kvantum/kvantum.kvconfig")
+        try:
+            if tiene_clave(viejo, "General", "theme"):
+                poner_valor(kv, "General", "theme", valor_ini(viejo, "General", "theme"))
+            elif "Kvantum/kvantum.kvconfig" in habia:
+                escribir_ini(kv, con_valor(kv.read_text(), "General", "theme", None))
+            else:
+                kv.unlink()
+        except OSError:
+            pass
+    shutil.rmtree(antes, ignore_errors=True)
+    for f in ("markai-vidrio-aplicado", "markai-efectos-aplicado"):
+        try:
+            (cfg / f).unlink()
+        except OSError:
+            pass
+    return True
+
+
+def vidrio_sistema(ruta, colores):
+    """Los valores de todo el equipo (/etc/xdg/kdeglobals) con el vidrio: los grupos de colores que siguen siendo los
+    claros de Markai (o que faltan) pasan a los de COLORES (Markai.colors); [WM], igual; [KDE] widgetStyle=kvantum si
+    no había otro que el de Markai («Breeze» o nada) y Kvantum está (revisión 26/11: sin él, las ventanas se quedarían
+    sin estilo). Lo que un administrador cambió se queda."""
+    kvantum = hay_kvantum()
+    try:
+        texto = ruta.read_text()
+    except OSError:
+        texto = ""
+    nuevos = {n: l for n, l in grupos_ini(colores.read_text()) if n and (n.startswith("Colors:") or n == "WM")}
+    grupos, vistos = [], set()
+    for nombre, lineas in grupos_ini(texto):
+        valores = {clave_de(l): l.split("=", 1)[1].strip() for l in lineas if clave_de(l)}
+        vistos.add(nombre)
+        if nombre in nuevos and nombre.startswith("Colors:") and \
+                valores.get("BackgroundNormal") in (None, COLORES_DE_ANTES.get(nombre)):
+            lineas = nuevos[nombre]
+        elif nombre == "WM" and all(valores.get(k, v) == v for k, v in WM_DE_ANTES.items()):
+            lineas = [l for l in lineas if clave_de(l) not in WM_CLAVES]
+            while lineas and not lineas[-1].strip():
+                lineas.pop()
+            lineas += [l for l in nuevos["WM"] if clave_de(l) in WM_CLAVES] + [""]
+        elif nombre == "KDE" and valores.get("widgetStyle") in (None, "Breeze") and kvantum:
+            lineas = [l for l in lineas if clave_de(l) != "widgetStyle"]
+            while lineas and not lineas[-1].strip():
+                lineas.pop()
+            lineas += ["widgetStyle=kvantum", ""]
+        grupos.append((nombre, lineas))
+    for nombre, lineas in nuevos.items():
+        if nombre not in vistos and nombre.startswith("Colors:"):
+            grupos.append((nombre, lineas))
+    if "KDE" not in vistos and kvantum:
+        grupos.append(("KDE", ["widgetStyle=kvantum", ""]))
+    if "WM" not in vistos:
+        grupos.append(("WM", [l for l in nuevos["WM"] if clave_de(l) in WM_CLAVES] + [""]))
+    resultado = unir_ini(grupos)
+    # JC 30/11: los botones «Claro» y «Oscuro» de Preferencias → Apariencia aplican estos dos aspectos (Plasma 6.2+).
+    # Los dos son Markai (el vidrio): sin esto ponían BreezeLight/BreezeDark y la barra y los títulos quedaban opacos.
+    # «Claro» es el cristal claro de Markai si está puesto (antes de él, también org.markai.os: se cambia).
+    aspectos = pathlib.Path(os.environ.get("MARKAI_ASPECTOS", "/usr/share/plasma/look-and-feel"))
+    claro = ASPECTO["claro"] if (aspectos / ASPECTO["claro"]).is_dir() else ASPECTO["oscuro"]
+    for clave, aspecto, de_antes in (("DefaultLightLookAndFeel", claro, ("", ASPECTO["oscuro"])),
+                                     ("DefaultDarkLookAndFeel", ASPECTO["oscuro"], ("",))):
+        if valor_ini(resultado, "KDE", clave) in de_antes:
+            resultado = con_valor(resultado, "KDE", clave, aspecto)
+    escribir_ini(ruta, resultado)
+
+
+def poner_colores(kg, colores):
+    """Los colores de un esquema (sus [Colors:*], [ColorEffects:*] y [WM]) en el kdeglobals de la persona, lo demás
+    intacto (lo que hace KDE al aplicar un esquema), y aviso a los programas abiertos."""
+    try:
+        texto = kg.read_text()
+    except OSError:
+        texto = ""
+    es_color = lambda n: bool(n) and (n.startswith("Colors:") or n.startswith("ColorEffects:") or n == "WM")
+    nuevos = [(n, l) for n, l in grupos_ini(colores.read_text()) if es_color(n)]
+    escribir_ini(kg, unir_ini([g for g in grupos_ini(texto) if not es_color(g[0])] + nuevos))
+    leer(["dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange",
+          "int32:0", "int32:0"])
+
+
+def reponer_vidrio(decision):
+    """JC 30/11 (Asus): al cambiar en Preferencias el aspecto a «claro» u «oscuro» (o el color del fondo), KDE aplica su
+    tema Breeze (esquema BreezeLight/BreezeDark, estilo de Plasma «default», estilo de ventanas Breeze) y la barra de
+    arriba y las barras de título quedaban opacas. Aquí se vuelve al vidrio, solo si lo que hay es de Breeze (otro
+    esquema o tema elegido a propósito se respeta) o si la barra de título perdió su transparencia. Sin cambios, no
+    hace nada (y no vuelve a disparar nada: lo escrito ya es lo de Markai). Devuelve si cambió algo.
+    JC 30/11 (cristal claro): Breeze claro → el cristal claro de Markai; Breeze oscuro → el oscuro.
+    VM 2912 (30/11): claro u oscuro sale SIEMPRE del esquema que acaba de ponerse, como lo lee KDE (capas: la persona,
+    ~/.config/kdedefaults del aspecto, /etc/xdg), nunca de lo que hubo antes. Con él van, del mismo modo: sus colores
+    (si los que hay son los del otro esquema de Markai), su estilo de Plasma (markai o markai-claro), su Kvantum y su
+    barra de título."""
+    if sin_vidrio():
+        return False
+    cfg = configuracion()
+    kg = cfg / "kdeglobals"
+    cambio = False
+    esquema = esquema_aplicado()
+    colores = {False: pathlib.Path(os.environ.get("MARKAI_COLORES", "/usr/share/color-schemes/Markai.colors")),
+               True: pathlib.Path(os.environ.get("MARKAI_COLORES_CLARO", "/usr/share/color-schemes/MarkaiClaro.colors"))}
+    ventana = valor_efectivo("kdeglobals", "Colors:Window", "BackgroundNormal")
+    if esquema == ESQUEMA_CLARO:
+        claro = True
+    elif esquema == "Markai":
+        claro = False
+    elif esquema.startswith("Breeze"):
+        claro = "Dark" not in esquema and colores[True].exists()
+    else:
+        claro = es_luz(ventana)   # el de la persona (o ninguno): se respeta; Kvantum y barra según sea claro u oscuro
+    objetivo = ESQUEMA_CLARO if claro else "Markai"
+    if esquema.startswith("Breeze") and colores[claro].exists() and shutil.which("plasma-apply-colorscheme"):
+        leer(["plasma-apply-colorscheme", objetivo], espera=10)
+        cambio = True
+    elif esquema in ("Markai", ESQUEMA_CLARO) and colores[claro].exists():
+        # el aspecto puso el nombre, pero los colores que se ven son los del otro de Markai (o los del equipo, oscuros)
+        try:
+            suyo = valor_ini(colores[claro].read_text(), "Colors:Window", "BackgroundNormal")
+            otro = valor_ini(colores[not claro].read_text(), "Colors:Window", "BackgroundNormal") \
+                if colores[not claro].exists() else ""
+        except OSError:
+            suyo = otro = ""
+        if ventana and suyo and ventana != suyo and (ventana == otro or es_luz(ventana) != claro):
+            poner_colores(kg, colores[claro])
+            cambio = True
+    # el estilo de Plasma: el de Breeze, o el de Markai que no va con el esquema → el que va
+    tema = valor_efectivo("plasmarc", "Theme", "name")
+    tema_oscuro = pathlib.Path(os.environ.get("MARKAI_TEMA_PLASMA", "/usr/share/plasma/desktoptheme/markai"))
+    tema_claro = pathlib.Path(os.environ.get("MARKAI_TEMA_PLASMA_CLARO", "/usr/share/plasma/desktoptheme/markai-claro"))
+    nombre_tema, dir_tema = ("markai-claro", tema_claro) if claro and tema_claro.is_dir() else ("markai", tema_oscuro)
+    de_breeze = tema in ("default", "breeze", "breeze-light", "breeze-dark")
+    el_otro_de_markai = tema in ("markai", "markai-claro") and (esquema in ("Markai", ESQUEMA_CLARO)
+                                                               or esquema.startswith("Breeze"))
+    if (de_breeze or el_otro_de_markai) and tema != nombre_tema and dir_tema.is_dir() \
+            and shutil.which("plasma-apply-desktoptheme"):
+        leer(["plasma-apply-desktoptheme", nombre_tema], espera=10)
+        cambio = True
+    if valor_efectivo("kdeglobals", "KDE", "widgetStyle").lower() in ("breeze", "fusion", "windows") and hay_kvantum():
+        poner_valor(kg, "KDE", "widgetStyle", "kvantum")
+        cambio = True
+    # la barra de título: con el esquema de Markai siempre lleva su transparencia (4.º número); se vuelve a poner
+    # si el cambio de aspecto o de acento la dejó sólida
+    try:
+        texto = kg.read_text()
+    except OSError:
+        texto = ""
+    titulo = TITULO_CLARO if claro else TITULO
+    if (esquema_aplicado() in ("Markai", ESQUEMA_CLARO)
+            and valor_ini(texto, "Colors:Header", "BackgroundNormal").count(",") == 2):
+        poner_valor(kg, "Colors:Header", "BackgroundNormal", titulo[decision])
+        poner_valor(kg, "Colors:Header][Inactive", "BackgroundNormal", titulo[decision])
+        cambio = True
+    vidrio(decision, claro)
+    if reparar_splash():
+        cambio = True
+    return cambio
+
+
+def huella():
+    """Cómo están ahora los archivos que mira markai-vidrio.path (para saber si KDE sigue escribiendo)."""
+    salida = []
+    for ruta in (*capas("kdeglobals")[:2], *capas("plasmarc")[:2]):
+        try:
+            s = ruta.stat()
+            salida.append((s.st_mtime_ns, s.st_size))
+        except OSError:
+            salida.append(None)
+    return salida
+
+
+def reponer_hasta_estable(decision, veces=5, pausa=0.4):
+    """VM 2912 (30/11): un aspecto se escribe en varios pasos y lo que cambia mientras corre el servicio no lo vuelve a
+    avisar markai-vidrio.path. Se repone, se espera un momento y se vuelve a mirar, hasta que nada cambie (tope: veces).
+    Devuelve si cambió algo."""
+    import time
+    cambio = False
+    for _ in range(veces):
+        antes = huella()
+        hecho = reponer_vidrio(decision)
+        cambio = cambio or hecho
+        time.sleep(pausa)
+        if not hecho and huella() == antes:
+            break
+    gtk_segun_aspecto()
+    konsole_segun_aspecto(decision)
+    return cambio
+
+
+def decision_guardada():
+    """Revisión 30/11: la decisión que --aplicar dejó al entrar («completos» o «ligeros»), sin volver a preguntar al
+    renderizador (supportInformation de KWin, eglinfo): reponer el vidrio tras cambiar el aspecto debe ser al instante.
+    Sin nada guardado (o raro), se decide como siempre."""
+    try:
+        valor = (configuracion() / "markai-efectos-aplicado").read_text().split()[0]
+    except (OSError, IndexError):
+        valor = ""
+    return valor if valor in ("completos", "ligeros") else decidir()[0]
+
+
+SPLASH_MARKAI = ("org.markai.os", "org.markai.os.claro")
+
+
+def reparar_splash():
+    """JC 01/12: tras la contraseña salía la pantalla «KDE» de Breeze (el aspecto claro no traía inicio propio y
+    ~/.config/ksplashrc se quedaba en Breeze). Si el inicio de esta persona no es uno de los de Markai, vuelve al de
+    Markai (motor KSplashQML). Se respetan: «None» (la persona quitó el inicio), el vidrio quitado a propósito
+    (--deshacer-vidrio) y un equipo sin el inicio de Markai. Escribe solo en el archivo de la persona (su propietario y
+    permisos no cambian). Devuelve si cambió algo."""
+    if sin_vidrio():
+        return False
+    if not pathlib.Path(os.environ.get("MARKAI_ASPECTOS", "/usr/share/plasma/look-and-feel"), "org.markai.os").is_dir():
+        return False
+    ruta = configuracion() / "ksplashrc"
+    try:
+        texto = ruta.read_text()
+    except OSError:
+        return False   # sin archivo: manda el aspecto (los dos de Markai traen su inicio)
+    tema = valor_ini(texto, "KSplash", "Theme")
+    motor = valor_ini(texto, "KSplash", "Engine")
+    if tema == "None" or motor.lower() == "none":
+        return False
+    if tema in SPLASH_MARKAI and motor in ("", "KSplashQML"):
+        return False
+    poner_valor(ruta, "KSplash", "Engine", "KSplashQML")
+    poner_valor(ruta, "KSplash", "Theme", "org.markai.os")
+    return True
+
+
+def aplicar(decision):
+    """Escribe los ajustes en ~/.config y pide a KWin que relea. Si ya estaba aplicado, no toca nada."""
+    hecho = configuracion() / "markai-efectos-aplicado"
+    gtk_segun_aspecto()   # 2912e: cada vez que se entra, aunque lo demás ya estuviera aplicado
+    konsole_segun_aspecto(decision)   # JC 02/12: igual con el terminal
+    try:
+        if hecho.read_text().strip() == f"{decision} {VERSION}":
+            # revisión 02/12: la regla de las ventanas QtQuick llega sin subir VERSION (subirla reescribe todos los
+            # AJUSTES y pisa lo que la persona cambió); ventanas_qml no escribe si ya está
+            return (not sin_vidrio()) and ventanas_qml(decision)
+    except OSError:
+        pass
+    escribir = shutil.which("kwriteconfig6") or shutil.which("kwriteconfig5")
+    if not escribir:
+        return False
+    if not sin_vidrio():   # revisión 26/11: si la persona lo quitó (--deshacer-vidrio), no vuelve al entrar
+        vidrio_una_vez()
+        vidrio(decision)
+    i = 3 if decision == "completos" else 4
+    for ajuste in AJUSTES:
+        subprocess.run([escribir, "--file", ajuste[0], "--group", ajuste[1], "--key", ajuste[2], ajuste[i]],
+                       capture_output=True, timeout=5)
+    # KWin relee kwinrc, pero «reconfigure» solo carga: lo que hay que quitar se descarga uno a uno (como hace la
+    # ventana de Ajustes). Plasma cambia solo entre «translucent/» (con desenfoque) y «solid/» (sin él).
+    leer(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"]) or leer(
+        ["busctl", "--user", "call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure"])
+    for archivo, grupo, clave, *valores in AJUSTES:
+        if grupo == "Plugins" and clave.endswith("Enabled"):
+            accion = "loadEffect" if valores[i - 3] == "true" else "unloadEffect"
+            leer(["qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects." + accion, clave[:-len("Enabled")]])
+    for efecto in ("blur", "scale"):
+        leer(["qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", efecto])
+    hecho.parent.mkdir(parents=True, exist_ok=True)
+    hecho.write_text(f"{decision} {VERSION}\n")
+    return True
+
+
+if __name__ == "__main__":
+    if "--vidrio-sistema" in sys.argv:   # sin mirar el equipo: solo archivos
+        i = sys.argv.index("--vidrio-sistema")
+        vidrio_sistema(pathlib.Path(sys.argv[i + 1]), pathlib.Path(sys.argv[i + 2]))
+        sys.exit(0)
+    if "--ocultar-sistema" in sys.argv:   # sin mirar el equipo: solo un archivo
+        i = sys.argv.index("--ocultar-sistema")
+        print(ocultar_sistema(pathlib.Path(sys.argv[i + 1])))
+        sys.exit(0)
+    if "--reponer-vidrio" in sys.argv:   # al cambiar el aspecto en Preferencias (unidad markai-vidrio.path)
+        print("repuesto" if reponer_hasta_estable(decision_guardada()) else "ya estaba")
+        sys.exit(0)
+    if "--deshacer-vidrio" in sys.argv:
+        print("devuelto" if deshacer_vidrio(marca="--sin-marca" not in sys.argv) else "no había nada que devolver")
+        sys.exit(0)
+    decision, motivos = decidir()
+    if "--explicar" in sys.argv:
+        print(decision)
+        for m in motivos:
+            print("  · " + m)
+    elif "--aplicar" in sys.argv:
+        reparar_splash()   # aparte de lo de los efectos: se mira en cada entrada
+        cambio = aplicar(decision)
+        print(f"{decision} ({'aplicado' if cambio else 'ya estaba'})")
+    else:
+        print(decision)

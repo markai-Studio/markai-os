@@ -1,0 +1,40 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""celular-boton · un botón de Markai en el celular (JC 25/11).
+
+Lo lanza KDE Connect cuando la persona toca, en su celular emparejado, uno de los botones que dejó Markai
+(v3/nucleo/celular.py, BOTONES):  celular-boton resumen | para | recordatorios
+Solo esas tres palabras (lista cerrada): cualquier otra cosa se ignora. No lleva texto del celular: el núcleo hace el
+pedido fijo de cada botón y la respuesta llega también al celular.
+"""
+import json
+import os
+import socket
+import sys
+
+BOTONES = ("resumen", "para", "recordatorios")
+
+
+def ruta_socket():   # la misma de nucleo.ruta_socket (sin importar el núcleo: arranca en un momento)
+    if os.environ.get("MARKAI_SOCKET"):
+        return os.environ["MARKAI_SOCKET"]
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/markai-{os.getuid()}", "markai", "nucleo.sock")
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in BOTONES:
+        return 2
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10)
+        s.connect(ruta_socket())
+        for msg in ({"tipo": "hola", "soy": "celular"}, {"tipo": "boton_celular", "boton": argv[1]}):
+            s.sendall((json.dumps(msg) + "\n").encode())
+        s.close()
+    except OSError:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

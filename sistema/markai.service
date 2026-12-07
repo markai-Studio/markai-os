@@ -1,0 +1,25 @@
+# Va a /etc/systemd/system/. El agente arranca con el equipo, con su propio usuario sin privilegios.
+[Unit]
+Description=Markai · agente del sistema
+After=network-online.target
+
+[Service]
+User=markai
+Group=markai
+UMask=0007
+Environment=MARKAI_SIN_NAVEGADOR=1 MARKAI_PUERTO=8790
+Environment=MARKAI_DATOS=/var/lib/markai MARKAI_CONFIG=/var/lib/markai/config.json
+Environment=MARKAI_TOKEN_ARCHIVO=/var/lib/markai/direccion
+WorkingDirectory=/usr/lib/markai
+ExecStart=/usr/bin/python3 /usr/lib/markai/servidor.py
+Restart=on-failure
+# Encierro: no toca el sistema, no ve las casas de las personas y solo escribe en /var/lib/markai.
+# Para instalar apps pide a systemd que arranque markai-instalar@APP; la regla de polkit no le deja nada más.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/markai
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

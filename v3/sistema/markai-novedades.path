@@ -1,0 +1,13 @@
+# Markai OS v3 · al terminar una actualización de Markai por internet (markai-actualizar --del-canal deja cómo fue en
+# /run/markai-actualizar/estado.json), Markai lo cuenta en la barra. Aviso del kernel (inotify): en reposo no gasta.
+[Unit]
+Description=Markai OS · actualización de Markai terminada
+PartOf=graphical-session.target
+
+[Path]
+# la carpeta no existe hasta la primera actualización: systemd vigila la de arriba y salta cuando aparece el archivo
+PathChanged=/run/markai-actualizar/estado.json
+Unit=markai-novedades.service
+
+[Install]
+WantedBy=graphical-session.target

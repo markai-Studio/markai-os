@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""saludo · el saludo hablado del primer arranque (v3). Sustituye a la bienvenida de v2: nada de ventanas ni preguntas.
+
+Lo lanza markai-saludo.service (sesión de la persona) una sola vez. Habla por el núcleo, como todo en v3: se presenta
+al socket, espera a que la voz esté cargada y pide un «anuncio». Si el núcleo aún no sabe hacer anuncios, no marca
+nada y lo intenta en la siguiente entrada (mejor tarde que un saludo perdido).
+Errores: solo al registro, nunca a la persona.
+"""
+import json
+import os
+import pathlib
+import socket
+import sys
+import time
+
+# En el sistema: /usr/lib/markai/v3/nucleo; en el repositorio: v3/nucleo (junto a esta carpeta)
+for _ruta in ("/usr/lib/markai/v3/nucleo", str(pathlib.Path(__file__).resolve().parent.parent / "nucleo")):
+    if os.path.isdir(_ruta):
+        sys.path.insert(0, _ruta)
+        break
+try:
+    from idioma import t
+except ImportError:  # sin textos: frases de reserva
+    def t(clave, **datos):
+        return ""
+
+ESTADO = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local/state")) / "markai"
+MARCA = ESTADO / "saludado"
+CUENTA = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "markai" / "cuenta.json"
+
+
+def ruta_socket():
+    base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.environ.get("MARKAI_SOCKET") or os.path.join(base, "markai", "nucleo.sock")
+
+
+def texto_saludo():
+    try:
+        nombre = (json.loads(CUENTA.read_text()).get("nombre") or "").strip()
+    except (OSError, ValueError):
+        nombre = ""
+    hola = t("bienvenida_hola", nombre=nombre) if nombre else t("bienvenida_hola_sin_nombre")
+    partes = [hola or (f"Hola, {nombre}. Soy Markai." if nombre else "Hola. Soy Markai."),
+              # Esta versión no escucha siempre ni habla: nada de prometer «di Markai» (JC, 07/11)
+              "Escríbeme pulsando la esfera del dock o la tecla de Windows.",
+              "Si conectas tu IA gratis, también podrás dictarme con el micrófono.",
+              t("bienvenida_permiso") or "Hago las cosas yo y te pido permiso solo para lo delicado."]
+    return " ".join(p for p in partes if p)
+
+
+def lineas(conexion, hasta):
+    """Mensajes del núcleo (una línea JSON cada uno) hasta la hora `hasta`."""
+    resto = b""
+    while time.monotonic() < hasta:
+        conexion.settimeout(max(0.1, hasta - time.monotonic()))
+        try:
+            trozo = conexion.recv(65536)
+        except socket.timeout:
+            return
+        if not trozo:
+            return
+        resto += trozo
+        while b"\n" in resto:
+            linea, resto = resto.split(b"\n", 1)
+            try:
+                yield json.loads(linea)
+            except ValueError:
+                continue
+
+
+def main():
+    # Hasta 60 s a que exista el socket (el núcleo arranca con la sesión)
+    fin = time.monotonic() + 60
+    while not os.path.exists(ruta_socket()) and time.monotonic() < fin:
+        time.sleep(0.5)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+        c.connect(ruta_socket())
+        c.sendall((json.dumps({"tipo": "hola", "soy": "saludo"}) + "\n").encode())
+        # Si este equipo tiene voz, que esté cargada (el núcleo avisa con «listo» cuando cambia); como mucho 60 s
+        # más. Sin voz (Markai OS 1) no se espera a nadie: antes se esperaban siempre los 60 s (Asus 08/11).
+        con_voz = any(pathlib.Path(d, "markai-voz.service").exists()
+                      for d in ("/usr/lib/systemd/user", "/etc/systemd/user"))
+        for msg in lineas(c, time.monotonic() + (60 if con_voz else 5)):
+            if msg.get("tipo") == "listo" and (not con_voz or (msg.get("partes") or {}).get("voz")):
+                break
+        time.sleep(1.5)  # que el escritorio termine de aparecer
+        c.sendall((json.dumps({"tipo": "anuncio", "clave": "saludo", "texto": texto_saludo()},
+                              ensure_ascii=False) + "\n").encode())
+        # ¿Lo atendió? Se ve porque empieza a hablar o saca una tarjeta
+        for msg in lineas(c, time.monotonic() + 8):
+            if msg.get("tipo") == "tarjeta" or (msg.get("tipo") == "estado" and msg.get("estado") == "hablo"):
+                ESTADO.mkdir(parents=True, exist_ok=True)
+                MARCA.touch()
+                return 0
+    print("saludo: el núcleo no atendió el anuncio; se intenta en la próxima entrada", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except OSError as e:  # sin núcleo: al registro, nunca a la persona
+        print(f"saludo: sin núcleo ({e!r}); se intenta en la próxima entrada", file=sys.stderr)
+        sys.exit(0)

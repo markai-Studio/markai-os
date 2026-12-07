@@ -1,0 +1,16 @@
+# Markai OS v3 · la puerta del núcleo. systemd abre el socket nada más entrar la persona: lo que la cara, la voz o el
+# oído manden antes de que el núcleo termine de arrancar espera en la cola, en vez de rechazarse («Connection refused»
+# fue el fallo de la v2). Se instala en /usr/lib/systemd/user/ y lo activa montar-sistema.sh.
+[Unit]
+Description=Markai OS · la puerta del núcleo
+PartOf=graphical-session.target
+
+[Socket]
+ListenStream=%t/markai/nucleo.sock
+SocketMode=0600
+DirectoryMode=0700
+RemoveOnStop=yes
+Service=markai-nucleo.service
+
+[Install]
+WantedBy=sockets.target

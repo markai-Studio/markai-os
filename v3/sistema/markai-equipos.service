@@ -1,0 +1,34 @@
+# Markai OS v3 · «Mis cosas en todos mis equipos» (JC 25/11): Syncthing de esta persona, sin privilegios y solo en la
+# red de casa (v3/nucleo/equipos.py deja la configuración: sin anuncio global, sin relevos, sin NAT, sin informes; el
+# panel solo en un socket de su carpeta, con contraseña y clave). No está activado: lo arranca el núcleo cuando la
+# persona lo pide («conecta este computador con mi otro computador») y al entrar si ya tiene equipos conectados.
+[Unit]
+Description=Markai OS · mis cosas en todos mis equipos (Syncthing)
+After=graphical-session.target
+ConditionKernelCommandLine=!boot=live
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=simple
+Environment=STNODEFAULTFOLDER=1 STNOUPGRADE=1
+ExecStart=/usr/bin/syncthing serve --no-browser --no-restart --no-upgrade --logflags=0 --home=%h/.local/share/markai/equipos
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=3 4
+RestartForceExitStatus=3 4
+Nice=10
+IOSchedulingClass=idle
+# Mínimos privilegios: corre como la persona (nunca root) y con filtros del núcleo (seccomp), que funcionan en una
+# unidad de sesión. Lo que necesita espacios de nombres (PrivateTmp, ProtectSystem…) no: Ubuntu restringe los de
+# usuario sin privilegios y la unidad no arrancaría.
+NoNewPrivileges=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# Revisión 26/11: lo que crea (su configuración, sus llaves, lo que llega) solo lo lee la persona
+UMask=0077

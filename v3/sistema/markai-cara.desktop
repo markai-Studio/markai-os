@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Markai
+Comment=Habla o escribe a Markai
+Exec=/usr/bin/markai-cara --alternar
+Icon=markai
+Terminal=false
+Categories=Utility;
+Keywords=asistente;agente;ayuda;markai;
+# JC 28/11: abre algo de la cara (que ya está en marcha) y se va: sin el icono «abriéndose» en el dock
+StartupNotify=false

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Poner como fondo de escritorio
+Name[es]=Poner como fondo de escritorio
+Comment=Usa esta imagen como fondo del escritorio
+Exec=plasma-apply-wallpaperimage %f
+Icon=preferences-desktop-wallpaper
+Terminal=false
+StartupNotify=false
+MimeType=image/jpeg;image/png;image/webp;image/avif;image/jxl;image/bmp;
+# 2912e: sale en «Abrir con» de Gwenview y de Dolphin (el menú de KIO de markai-fondo.desktop solo sirve en Dolphin y el
+# escritorio). Sin Categories ni NoDisplay: fuera del menú de aplicaciones, pero visible en «Abrir con».

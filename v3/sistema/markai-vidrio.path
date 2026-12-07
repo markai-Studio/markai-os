@@ -1,0 +1,19 @@
+# Markai OS · el vidrio al cambiar el aspecto (JC 30/11: «al poner claro u oscuro, la barra y las barras de título
+# quedan opacas»). Aviso del kernel (inotify) sobre los ajustes de colores y de estilo de Plasma: en reposo no gasta.
+[Unit]
+Description=Markai OS · vigila el aspecto para mantener el vidrio
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=%h/.config/kdeglobals
+PathChanged=%h/.config/plasmarc
+# VM 2912 (30/11): un aspecto (tema global) escribe su esquema y su estilo de Plasma aquí, no en los de arriba
+PathChanged=%h/.config/kdedefaults/kdeglobals
+PathChanged=%h/.config/kdedefaults/plasmarc
+Unit=markai-vidrio.service
+# un cambio de aspecto escribe varias veces seguidas (el servicio, oneshot, las junta en una reposición). Revisión
+# 30/11: con un tope de 5 en 10 s, probar varios aspectos seguidos dejaba la unidad parada para siempre: sin tope
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=graphical-session.target

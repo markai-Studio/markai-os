@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Markai OS · escucha
+Comment=Oye todo el rato, sin internet, y solo atiende lo que empieza por «Markai». El audio no se guarda.
+Exec=/usr/lib/markai/escuchar --siempre
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-AutoRestart=true

@@ -1,0 +1,7 @@
+# Va a /etc/systemd/system/. Lo arranca el agente (usuario markai): controladores (lista cerrada del principio 1).
+[Unit]
+Description=Markai OS · controladores
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/markai/markai-apps controladores sistema

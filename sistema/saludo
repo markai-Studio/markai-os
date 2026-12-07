@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Primer saludo: la primera vez que una persona entra, el agente se presenta en voz alta y abre su ventana.
+MARCA="$HOME/.config/markai/saludado"
+[[ -e "$MARCA" ]] && exit 0
+TEXTO="$(python3 -c 'import sys; sys.path.insert(0, "/usr/lib/markai"); from idioma import t; print(t("saludo"))')"
+# Si el equipo da para una IA mejor que la que trae (la básica viene en la ISO), se ofrece aquí: la baja Markai
+# cuando la persona se lo pide (herramienta mejorar_ia, con su confirmación). Nada se descarga sin pedirlo.
+OFERTA="$(python3 - <<'P' 2>/dev/null
+import sys
+sys.path.insert(0, "/usr/lib/markai")
+import equipo
+from idioma import t
+p = equipo.revisar().get("propuesta") or {}
+if p.get("nivel") in ("media", "alta", "muy alta") and p.get("archivo") not in equipo.instaladas():
+    print(t("oferta_ia").format(nivel=p["nivel"], gb=str(p["descarga_gb"]).replace(".", ",")))
+P
+)"
+# Tarjeta NVIDIA con controlador oficial para ella (y aún sin poner): también se ofrece, no se instala solo
+NVIDIA=""
+if isenkram-lookup 2>/dev/null | grep -q '^nvidia-' && ! dpkg -l 'nvidia-driver*' 2>/dev/null | grep -q '^ii'; then
+  NVIDIA="$(python3 -c 'import sys; sys.path.insert(0, "/usr/lib/markai"); from idioma import t; print(t("oferta_nvidia"))')"
+fi
+sleep 4  # que el escritorio termine de aparecer
+# Sistema ya instalado: la bienvenida a pantalla completa (kit 3.4), con las ofertas dentro. En vivo no: taparía
+# «Instalar Markai OS». Si no puede abrirse (sin WebKit), lo de siempre: voz y aviso.
+if ! grep -qw 'boot=live' /proc/cmdline && /usr/lib/markai/bienvenida "$OFERTA" "$NVIDIA"; then
+  mkdir -p "$(dirname "$MARCA")" && touch "$MARCA"
+  exit 0
+fi
+TEXTO="$TEXTO${OFERTA:+ $OFERTA}${NVIDIA:+ $NVIDIA}"
+# La voz de Markai OS (sin internet). Si falla, la voz de reserva que trae el sistema (más robótica).
+timeout 90 /usr/lib/markai/decir "$TEXTO" 2>/dev/null || { command -v spd-say >/dev/null && timeout 30 spd-say -l es -w "$TEXTO"; }
+notify-send -a "Markai OS" "Markai OS" "$TEXTO" 2>/dev/null
+# Ya no se abre la ventana del navegador al empezar: la interfaz es la voz y la pantalla al hablar (y se ahorra
+# casi 1 GB de memoria, que hace falta para la IA). La ventana sigue en el menú, para escribir.
+mkdir -p "$(dirname "$MARCA")" && touch "$MARCA"

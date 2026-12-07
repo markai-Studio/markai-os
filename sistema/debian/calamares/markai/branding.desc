@@ -1,0 +1,42 @@
+# Markai OS · marca del instalador (Calamares), del kit de diseño (sección 3.2): blanco con banda negra a la izquierda,
+# los pasos sobre una línea vertical y la esfera en el paso actual (calamares-sidebar.qml).
+---
+componentName: markai
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 1100px,700px
+windowPlacement: center
+sidebar: qml
+navigation: widget
+
+strings:
+    productName: Markai OS
+    shortProductName: Markai OS
+    version: "3"
+    shortVersion: "3"
+    versionedName: Markai OS 3
+    shortVersionedName: Markai OS 3
+    bootloaderEntryName: Markai OS
+    productUrl: ""
+    supportUrl: ""
+    knownIssuesUrl: ""
+    releaseNotesUrl: ""
+    donateUrl: ""
+
+images:
+    productLogo: "logo.png"
+    productIcon: "logo.png"
+    productWelcome: "bienvenida.png"
+
+slideshow: "show.qml"
+slideshowAPI: 2
+
+style:
+    SidebarBackground: "#000000"
+    SidebarText: "#FFFFFF"
+    SidebarTextCurrent: "#7FB0E8"
+    SidebarBackgroundCurrent: "#000000"
+
+uploadServer:
+    type: "none"

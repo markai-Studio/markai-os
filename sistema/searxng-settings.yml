@@ -1,0 +1,14 @@
+# Markai OS · buscador local. Solo escucha en el propio equipo; sin cuentas ni API.
+use_default_settings: true
+general:
+  instance_name: "Markai OS"
+search:
+  safe_search: 1
+  default_lang: "es"
+  formats: [html, json]
+server:
+  bind_address: "127.0.0.1"
+  port: 8888
+  secret_key: "@CLAVE@"
+  limiter: false
+  image_proxy: false

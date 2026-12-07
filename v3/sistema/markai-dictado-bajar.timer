@@ -1,0 +1,12 @@
+# Va a /etc/systemd/system/. Mira cada hora (y a los 10 min de encender) si falta el dictado o la voz sin internet;
+# si falta y hay internet, markai-dictado-bajar lo baja. Si ya están, no hace nada.
+[Unit]
+Description=Markai OS · mirar si falta el dictado o la voz sin internet
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=1h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

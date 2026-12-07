@@ -1,0 +1,11 @@
+// Va a /etc/polkit-1/rules.d/. El núcleo de cada persona (grupo markai-brazo) puede usar el brazo sin contraseña
+// si está delante del equipo (sesión local y activa). Nadie más, nunca (ni con contraseña).
+polkit.addRule(function (action, subject) {
+  if (action.id != "org.markai.brazo.usar") {
+    return polkit.Result.NOT_HANDLED;
+  }
+  if (subject.local && subject.active && subject.isInGroup("markai-brazo")) {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NO;
+});

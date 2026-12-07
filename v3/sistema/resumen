@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""resumen · el resumen de cada mañana (fase 6, «guardia»), sin IA: lo compone nucleo/manana.py (agenda, recordatorios
+y alarmas de hoy, listas, gastos de ayer, el equipo solo si algo va mal y el clima si lo pidió) más el correo sin leer.
+
+Lo lanza markai-resumen.timer a la hora que pidió la persona («dame un resumen cada mañana a las 8»; de fábrica no hay
+temporizador: apagado). Habla por el núcleo como el saludo: tarjeta en la barra (y la barra se abre). Si el núcleo no
+contesta, un aviso del sistema. Con la pantalla bloqueada no dice nada (es su agenda y sus gastos): espera a que se
+desbloquee (como mucho 4 horas; si no, ese día no hay resumen).
+Solo lee: el correo con BODY.PEEK (no marca nada como leído) y los recordatorios de ~/.config/systemd/user. Nunca hace
+nada por su cuenta: informa y ofrece.
+Errores: solo al registro, nunca a la persona.
+"""
+import asyncio
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import time
+
+for _ruta in ("/usr/lib/markai/v3/nucleo", str(pathlib.Path(__file__).resolve().parent.parent / "nucleo")):
+    if os.path.isdir(_ruta):
+        sys.path.insert(0, _ruta)
+        break
+import correo  # noqa: E402
+import manana  # noqa: E402
+import puente  # noqa: E402
+from nucleo import pantalla_bloqueada, ruta_socket  # noqa: E402
+
+RECORDATORIOS = pathlib.Path.home() / ".config" / "systemd" / "user"
+
+
+saludo = manana.saludo
+ESPERA_BLOQUEO = 4 * 3600
+
+
+def clave_del_correo():
+    """Donde la guardó «conecta mi correo»: el llavero si está abierto o el archivo propio (como el núcleo)."""
+    try:
+        return asyncio.run(puente.llave_del_llavero("correo"))
+    except Exception:
+        return None
+
+
+def parte_correo():
+    direccion, clave = correo.direccion(), None
+    if direccion:
+        clave = clave_del_correo()
+    if not (direccion and clave):
+        return ""
+    try:
+        total, lista = correo.leer(direccion, clave, cuantos=5)
+    except Exception:  # sin red o la clave cambió: el resumen sigue sin el correo
+        return "No pude mirar tu correo."
+    return manana.frase_correo(total, lista)   # la misma frase que el resumen al momento (JC 25/11)
+
+
+def parte_recordatorios(hoy, carpeta=None, ya_dichos=()):
+    """Los recordatorios y alarmas de hoy (las citas de la agenda ya salen en su parte: no se repiten)."""
+    return manana.recordatorios_de_hoy(hoy, carpeta or RECORDATORIOS, ya_dichos)
+
+
+def componer(ahora=None, problemas=None, clima=None):
+    return manana.componer(ahora, carpeta=RECORDATORIOS, correo=parte_correo(), problemas=problemas, clima=clima)
+
+
+def esperar_desbloqueo(bloqueada=None, dormir=time.sleep, tope=ESPERA_BLOQUEO, paso=60):
+    """True cuando la pantalla está desbloqueada (al momento si ya lo está); False si pasó el tope bloqueada."""
+    bloqueada = bloqueada or (lambda: asyncio.run(pantalla_bloqueada()))
+    esperado = 0
+    while bloqueada():
+        if esperado >= tope:
+            return False
+        dormir(paso)
+        esperado += paso
+    return True
+
+
+def anunciar(texto):
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10)
+        s.connect(ruta_socket())
+        for msg in ({"tipo": "hola", "soy": "resumen"}, {"tipo": "anuncio", "texto": texto, "abrir": True}):
+            s.sendall((json.dumps(msg, ensure_ascii=False) + "\n").encode())
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+if __name__ == "__main__":
+    if "--ver" in sys.argv:
+        print(componer())
+        sys.exit(0)
+    if not esperar_desbloqueo():
+        sys.exit(0)
+    texto = componer()   # después de esperar: lo de ahora, no lo de cuando estaba bloqueada
+    if not anunciar(texto):
+        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "Tu resumen", texto], check=False)

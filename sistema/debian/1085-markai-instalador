@@ -1,0 +1,70 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 1085-markai-instalador · solo en la sesión en vivo (lo lanza live-config al arrancar desde el USB).
+# Con «noroot», el invitado no es administrador: ni sudo ni permisos sin contraseña. Lo único que puede abrir
+# sin contraseña es el instalador (Calamares), que lo necesita para escribir en el disco.
+USUARIO=$(sed -n 's/.*username=\([^ ]*\).*/\1/p' /proc/cmdline)
+USUARIO=${USUARIO:-invitado}
+
+mkdir -p /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/49-markai-instalador.rules <<REGLA
+polkit.addRule(function (action, subject) {
+  if (action.id == "com.github.calamares.calamares.pkexec.run" &&
+      subject.user == "$USUARIO" && subject.local && subject.active) {
+    return polkit.Result.YES;
+  }
+});
+REGLA
+
+# La IA local pide llave (auditoría 22/11): el invitado la lee por el grupo markai-llave-ia (ia llave también lo mete al
+# arrancar la IA, pero así ya lo tiene al entrar solo)
+getent group markai-llave-ia >/dev/null && usermod -aG markai-llave-ia "$USUARIO" 2>/dev/null || true
+
+# En vivo no hay contraseña con la que abrir la cartera de KDE: apagada, para que al meter el wifi no salga una
+# ventana pidiendo crearla (JC, 29/10). En el sistema instalado se abre sola al entrar (libpam-kwallet5).
+CASA="/home/$USUARIO"
+if [ -d "$CASA" ]; then
+  mkdir -p "$CASA/.config"
+  printf '[Wallet]\nEnabled=false\nFirst Use=false\n' > "$CASA/.config/kwalletrc"
+  # Tampoco hay contraseña con la que desbloquear la pantalla: si se bloquea a los 5 minutos, la persona se queda
+  # fuera de la sesión en vivo (prueba como persona nueva, 3/11). En el sistema instalado sí se bloquea.
+  printf '[Daemon]\nAutolock=false\nLockOnResume=false\n' > "$CASA/.config/kscreenlockerrc"
+  # Instalar tarda (media hora o más) y nadie toca nada: que la pantalla no se oscurezca, no se apague ni se suspenda
+  # el equipo, y que el protector de pantalla de Markai no tape el instalador (beta 26/11). Solo en vivo.
+  printf '[AC][Display]\nDimDisplayWhenIdle=false\nTurnOffDisplayWhenIdle=false\n\n[AC][SuspendAndShutdown]\nAutoSuspendAction=0\n\n[Battery][Display]\nDimDisplayWhenIdle=false\nTurnOffDisplayWhenIdle=false\n\n[Battery][SuspendAndShutdown]\nAutoSuspendAction=0\n\n[LowBattery][Display]\nDimDisplayWhenIdle=false\nTurnOffDisplayWhenIdle=false\n' \
+    > "$CASA/.config/powerdevilrc"
+  mkdir -p "$CASA/.config/markai"
+  printf '{"activo": false}\n' > "$CASA/.config/markai/protector.json"
+  # El teclado elegido al arrancar, también en el escritorio (Plasma no lo toma solo y quedaba el de EE. UU.); el
+  # instalador lo lee de aquí (guessLayout: false)
+  TECLADO=$(sed -n 's/.*keyboard-layouts=\([^ ]*\).*/\1/p' /proc/cmdline)
+  [ -n "$TECLADO" ] && printf '[Layout]\nLayoutList=%s\nUse=true\n' "$TECLADO" > "$CASA/.config/kxkbrc"
+  chown -R "$USUARIO:" "$CASA/.config"
+fi
+
+# Entrada sola en la sesión en vivo: live-config deja «Session=» vacío cuando solo hay sesión Wayland (Plasma 6.6,
+# Markai OS 1 sobre Ubuntu) y entonces SDDM se queda en la pantalla de entrar
+[ -f /etc/sddm.conf ] && [ -f /usr/share/wayland-sessions/plasma.desktop ] && sed -i 's/^Session=$/Session=plasma/' /etc/sddm.conf
+
+# Zona horaria de partida del instalador: la elegida en el menú de arranque (idioma y teclado ya vienen de la sesión)
+ZONA=$(sed -n 's/.*timezone=\([^ ]*\).*/\1/p' /proc/cmdline)
+# El reloj de la sesión en vivo, también en esa zona: en Ubuntu live-config no la aplica y salía la hora universal
+[ -n "$ZONA" ] && [ -e "/usr/share/zoneinfo/$ZONA" ] && ln -sf "/usr/share/zoneinfo/$ZONA" /etc/localtime && echo "$ZONA" > /etc/timezone
+# La del menú (de serie America/Bogota, y con ella español de Colombia), sin mirar por internet dónde está el equipo:
+# por la red salía Roma y «español de España» (beta 26/11; antes, JC 05/11, se miraba por la red). En la página
+# «Ubicación» se cambia en el mapa o en la lista.
+if [ -n "$ZONA" ] && [ -d /etc/calamares/modules ]; then
+  printf 'region: "%s"\nzone: "%s"\n' "${ZONA%%/*}" "${ZONA#*/}" > /etc/calamares/modules/locale.conf
+fi
+
+# Qué hay en los discos (solo leyendo), para la página «Tus archivos» del instalador (corrección del 30/10)
+[ -x /usr/lib/markai/discos-instalador ] && timeout 120 /usr/lib/markai/discos-instalador || true
+# Recoge lo que se elige en las páginas del instalador (solo 127.0.0.1, solo en vivo). --no-block: esto corre antes
+# de basic.target y el servicio espera a basic.target; sin él, el arranque se queda colgado (31/10)
+[ -x /usr/lib/markai/eleccion-instalador ] && systemd-run --no-block --quiet --unit=markai-eleccion /usr/lib/markai/eleccion-instalador || true
+# Qué equipo es (procesador, memoria, gráfica, controladores que le faltan), para la página «Tu equipo»
+[ -x /usr/lib/markai/equipo-instalador ] && timeout 120 /usr/lib/markai/equipo-instalador >/dev/null || true
+
+# El lanzador de Debian aparta /etc/fstab con sudo antes de instalar; sin sudo se hace aquí.
+[ -e /etc/fstab ] && mv /etc/fstab /etc/fstab.orig.calamares
+exit 0

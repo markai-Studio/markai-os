@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Papelera
+Comment=Lo que has borrado: se puede recuperar
+Exec=dolphin --new-window trash:/
+Icon=markai-papelera
+Terminal=false
+Categories=System;
+# El dock la lleva siempre (JC 19/11: «la papelera es básica: visible y que se abra al pedirla»)

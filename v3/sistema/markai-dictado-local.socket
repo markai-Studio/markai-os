@@ -1,0 +1,16 @@
+# Markai OS v3 · la puerta del dictado sin internet (Canary en el equipo, ver dictado_local.py). Escucha desde que
+# entra la persona, sin gastar nada: el servicio arranca con el primer pedido del oído. Se instala en
+# /usr/lib/systemd/user/ y lo activa para todas las personas montar-sistema.sh (o la actualización).
+[Unit]
+Description=Markai OS · la puerta del dictado sin internet
+PartOf=graphical-session.target
+
+[Socket]
+ListenStream=%t/markai/dictado-local.sock
+SocketMode=0600
+DirectoryMode=0700
+RemoveOnStop=yes
+Service=markai-dictado-local.service
+
+[Install]
+WantedBy=sockets.target

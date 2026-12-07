@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""guia · abre la guía de Markai (JC 26/11): lo lanza «Guía de Markai» (markai-guia.desktop) desde cualquier menú.
+
+Se presenta al núcleo como «guia» y le pide {"tipo": "guia.abre"}: el núcleo manda a la cara los textos de la guía
+(v3/nucleo/bienvenida.py) y la cara la dibuja. No hace nada más (no lleva texto ni pedidos). Con la pantalla bloqueada
+o sin cara, el núcleo no la abre. Errores: solo al registro.
+"""
+import json
+import os
+import socket
+import sys
+
+
+def ruta_socket():
+    base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.environ.get("MARKAI_NUCLEO") or os.path.join(base, "markai", "nucleo.sock")
+
+
+def main():
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+        c.settimeout(5)
+        c.connect(ruta_socket())
+        c.sendall((json.dumps({"tipo": "hola", "soy": "guia"}) + "\n").encode())
+        c.sendall((json.dumps({"tipo": "guia.abre"}) + "\n").encode())
+        try:
+            c.recv(4096)   # el «listo» del núcleo: ya leyó lo nuestro
+        except OSError:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except OSError as e:
+        print(f"guia: sin núcleo ({e!r})", file=sys.stderr)
+        sys.exit(0)

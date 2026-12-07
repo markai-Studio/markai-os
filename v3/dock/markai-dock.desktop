@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Markai · dock
+Exec=/usr/lib/markai/v3/dock/markai-dock
+NoDisplay=true
+# KWin solo deja ver y activar las ventanas de otros a los programas que lo declaran aquí (como el dock de Plasma)
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management,org_kde_kwin_blur

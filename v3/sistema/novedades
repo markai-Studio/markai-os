@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""novedades · ¿hay una actualización de Markai por internet? (beta pública, 25/11)
+
+Lo lanza markai-novedades.timer (al rato de entrar y una vez al día; si el equipo estaba apagado, al entrar) y
+markai-novedades.path (cuando termina una actualización). Corre en la sesión de la persona, sin permisos:
+  1. Si acaba de terminar una actualización (/run/markai-actualizar/estado.json, lo deja markai-actualizar), lo cuenta.
+  2. Como mucho una vez cada 20 horas, si el canal está encendido (/etc/markai/actualizaciones.conf), hay internet y la
+     conexión no es de pago (NetworkManager: Metered), baja el manifiesto con su firma (canal.py: firma de Markai
+     Studio, ni repetido ni más viejo que lo puesto) y, si hay una versión nueva, la pregunta en la barra:
+     «Hay una actualización de Markai (qué trae). ¿La pongo?». La misma versión, como mucho cada 3 días.
+  3. Revisión 25/11 (canal congelado): cada manifiesto caduca. Si lleva más de SIN_NOVEDADES viendo solo manifiestos
+     firmados pero caducados (alguien le esconde las nuevas, o no se volvió a publicar), lo apunta y lo dice con
+     suavidad, como mucho una vez cada REPETIR_SIN_NOVEDADES: «No he podido comprobar si hay novedades de Markai…».
+Aquí no se baja el .sh ni se pone nada: tras el «sí», el brazo (root) lo vuelve a comprobar todo él (markai.actualizar).
+Errores: solo al registro, nunca a la persona. Gasta muy poco: una descarga de menos de 2 KB al día.
+"""
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+for _ruta in ("/usr/lib/markai/v3/nucleo", str(pathlib.Path(__file__).resolve().parent.parent / "nucleo")):
+    if os.path.isdir(_ruta):
+        sys.path.insert(0, _ruta)
+        break
+for _ruta in ("/usr/lib/markai-v3/brazo", str(pathlib.Path(__file__).resolve().parent.parent / "brazo")):
+    if os.path.isfile(os.path.join(_ruta, "canal.py")):
+        sys.path.insert(0, _ruta)
+        break
+import canal  # noqa: E402
+from idioma import frase  # noqa: E402
+
+ESTADO = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local" / "state")) / "markai" / \
+    "novedades.json"
+TERMINADA = pathlib.Path("/run/markai-actualizar/estado.json")
+CADA = 20 * 3600               # el temporizador es diario; con margen por si se adelanta
+REPETIR_OFERTA = 3 * 24 * 3600  # la misma versión, como mucho cada 3 días (sin dar la lata)
+SIN_NOVEDADES = 7 * 24 * 3600   # una semana viendo solo manifiestos caducados: se avisa
+REPETIR_SIN_NOVEDADES = 30 * 24 * 3600   # y ese aviso, como mucho una vez al mes
+
+
+# ---------- el estado de la persona (solo para no repetir; quien decide de verdad es el brazo) ----------
+def leer_estado(ruta=None):
+    try:
+        e = json.loads((ruta or ESTADO).read_text())
+        return e if isinstance(e, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def guardar_estado(estado, ruta=None):
+    ruta = ruta or ESTADO
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        nuevo = ruta.with_suffix(".nuevo")
+        nuevo.write_text(json.dumps(estado))
+        nuevo.replace(ruta)
+    except OSError as e:
+        print(f"novedades: no pude guardar el estado: {e}", file=sys.stderr)
+
+
+def _numero(x):
+    return x if isinstance(x, (int, float)) and not isinstance(x, bool) else 0
+
+
+# ---------- 1 · cómo fue la última ----------
+def texto_terminada(texto_estado, estado):
+    """El contenido de /run/markai-actualizar/estado.json → la frase para contarlo (una sola vez), o None."""
+    try:
+        t = json.loads(texto_estado)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(t, dict) or not canal.version(t.get("version")) or _numero(t.get("cuando")) <= _numero(
+            estado.get("contado")):
+        return None
+    clave = {"hecho": "markai_puesta", "deshecho": "markai_deshecha", "fallo": "markai_no_salio"}.get(t.get("estado"))
+    if not clave:
+        return None   # «poniendo»: aún no ha terminado
+    estado["contado"] = _numero(t.get("cuando"))
+    return frase(clave, version=t["version"])
+
+
+def hecha(texto_estado):
+    """¿La última actualización salió bien? (entonces se ofrece reiniciar para terminar)"""
+    try:
+        return json.loads(texto_estado).get("estado") == "hecho"
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
+# ---------- 2 · ¿hay una nueva? ----------
+def texto_nueva(m):
+    notas = m["notas"].strip().rstrip(".").strip()
+    return frase("markai_nueva", notas=notas, version=m["version"])
+
+
+def mirar(estado, ahora, conf, puesta_texto, red, bajar, correr, llave=canal.LLAVES, forzar=False):
+    """Un ciclo de mirar. Devuelve (qué pasó, manifiesto o None). qué pasó: «pronto», «apagado», «medida», «sin_red»,
+    el motivo de un Rechazo («vieja» es lo normal: no hay nada nuevo; «caducado»: el manifiesto ya no vale),
+    «ya_ofrecida» u «ofrecer».
+    `red()` → "ok" | "medida" | "sin_red"; `bajar` y `correr` como en canal.buscar. Cambia `estado` en sitio."""
+    if not forzar and ahora - _numero(estado.get("mirado")) < CADA:
+        return "pronto", None
+    base = canal.url_base(conf)
+    if not base:
+        return "apagado", None
+    r = red()
+    if r != "ok":
+        return r, None   # sin apuntar «mirado»: se vuelve a mirar la próxima vez
+    puesta = canal.instalada(puesta_texto)
+    with tempfile.TemporaryDirectory(prefix="markai-novedades-") as carpeta:
+        try:
+            m = canal.buscar(base, carpeta, bajar, correr, llave, puesta, _numero(estado.get("fecha")), ahora)
+        except canal.Rechazo as e:
+            firmado = getattr(e, "manifiesto", None)
+            if firmado:
+                estado["fecha"] = max(_numero(estado.get("fecha")), firmado["fecha"])
+                if e.motivo == "caducado":   # desde cuándo solo se ven caducados (se apunta la primera vez)
+                    estado.setdefault("caducado_desde", ahora)
+                elif e.motivo in ("vieja", "minima"):   # uno firmado y al día: el canal se mueve
+                    estado.pop("caducado_desde", None)
+            if e.motivo not in ("red", "web"):
+                estado["mirado"] = ahora
+            if e.motivo != "vieja":
+                print(f"novedades: {e}", file=sys.stderr)
+            return e.motivo, None
+    estado["fecha"] = max(_numero(estado.get("fecha")), m["fecha"])
+    estado["mirado"] = ahora
+    estado.pop("caducado_desde", None)
+    ofrecida = estado.get("ofrecida") if isinstance(estado.get("ofrecida"), dict) else {}
+    if ofrecida.get("version") == m["version"] and ahora - _numero(ofrecida.get("cuando")) < REPETIR_OFERTA:
+        return "ya_ofrecida", m
+    estado["ofrecida"] = {"version": m["version"], "cuando": ahora}
+    return "ofrecer", m
+
+
+def sin_novedades(estado, ahora):
+    """¿Toca decir «No he podido comprobar si hay novedades de Markai…»? Si lleva más de SIN_NOVEDADES viendo solo
+    manifiestos caducados y no se dijo en REPETIR_SIN_NOVEDADES. Si toca, lo apunta (cambia `estado`)."""
+    desde = _numero(estado.get("caducado_desde"))
+    if not desde or ahora - desde < SIN_NOVEDADES:
+        return False
+    if ahora - _numero(estado.get("avisado_sin_novedades")) < REPETIR_SIN_NOVEDADES:
+        return False
+    estado["avisado_sin_novedades"] = ahora
+    return True
+
+
+# ---------- lo de verdad (red, descargas, núcleo) ----------
+def red_ahora():
+    def leer(orden):
+        try:
+            return subprocess.run(orden, capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+    return canal.red(leer(canal.ORDEN_METERED), leer(canal.ORDEN_CONECTIVIDAD))
+
+
+def correr(argv):
+    try:
+        return subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return 1
+
+
+def bajar(url, destino, tope):
+    from sistema import bajar_https   # el del brazo: solo https, también en las redirecciones; con tope
+    return bajar_https(url, destino, tope, espera=60)
+
+
+def leer_texto(ruta):
+    try:
+        return pathlib.Path(ruta).read_text(errors="replace")[:65536]
+    except OSError:
+        return ""
+
+
+def anunciar(texto, version=None, reiniciar=False):
+    from nucleo import ruta_socket
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10)
+        s.connect(ruta_socket())
+        # se presenta como el resumen: el núcleo ya acepta sus anuncios (una tarjeta y la barra se abre)
+        anuncio = {"tipo": "anuncio", "texto": texto, "abrir": True}
+        if version:   # una pregunta de verdad: solo su «sí» llama al brazo, y para esta versión
+            anuncio.update({"pregunta": "markai", "version": version})
+        elif reiniciar:   # JC 07/12: al acabar, «¿Reinicio ahora?»; con su «sí» se reinicia solo
+            anuncio.update({"pregunta": "reiniciar"})
+        for msg in ({"tipo": "hola", "soy": "resumen"}, anuncio):
+            s.sendall((json.dumps(msg, ensure_ascii=False) + "\n").encode())
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+def avisar(texto, version=None, reiniciar=False):
+    if not anunciar(texto, version, reiniciar):
+        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "Markai", texto], check=False)
+
+
+def main(argv=()):
+    estado, ahora = leer_estado(), time.time()
+    terminada = leer_texto(TERMINADA)
+    contar = texto_terminada(terminada, estado)
+    if contar:
+        avisar(contar, reiniciar=hecha(terminada))
+    que, m = mirar(estado, ahora, leer_texto(canal.CONF), leer_texto(canal.INSTALADA), red_ahora, bajar, correr,
+                   forzar="--ya" in argv)
+    if "--ver" in argv:   # solo mirar (sin apuntar nada)
+        print(que + (f" {m['version']}: {texto_nueva(m)}" if m else ""))
+        return 0
+    if que == "ofrecer":
+        avisar(texto_nueva(m), m["version"])
+    elif sin_novedades(estado, ahora):
+        print(f"novedades: solo manifiestos caducados desde {int(estado['caducado_desde'])}", file=sys.stderr)
+        avisar(frase("markai_sin_novedades"))
+    guardar_estado(estado)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

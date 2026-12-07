@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""protector · abre «Protector de pantalla» (JC 02/12): lo lanza Preferencias (markai-protector.desktop, junto a «Fondo
+de escritorio»). Es la ventanita con los cuatro protectores para elegir con un clic (lo mismo que decir «pon el
+protector Corona»).
+
+Se presenta al núcleo como «protector» y le pide {"tipo": "protector.abre"}: el núcleo manda a la cara la lista y el
+actual, y la cara dibuja la ventana. No hace nada más (no lleva texto ni pedidos). Con la pantalla bloqueada o sin cara,
+el núcleo no la abre. Errores: solo al registro.
+"""
+import json
+import os
+import socket
+import sys
+
+
+def ruta_socket():
+    base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.environ.get("MARKAI_NUCLEO") or os.path.join(base, "markai", "nucleo.sock")
+
+
+def main():
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+        c.settimeout(5)
+        c.connect(ruta_socket())
+        c.sendall((json.dumps({"tipo": "hola", "soy": "protector"}) + "\n").encode())
+        c.sendall((json.dumps({"tipo": "protector.abre"}) + "\n").encode())
+        try:
+            c.recv(4096)   # el «listo» del núcleo: ya leyó lo nuestro
+        except OSError:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except OSError as e:
+        print(f"protector: sin núcleo ({e!r})", file=sys.stderr)
+        sys.exit(0)

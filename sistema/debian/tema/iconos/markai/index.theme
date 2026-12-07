@@ -1,0 +1,44 @@
+[Icon Theme]
+Name=Markai
+Comment=Apps y secciones de Preferencias: cuadrados de color con el dibujo de línea en blanco (iconos/color/hacer.py, iconos/propios/hacer.py); lugares, equipos y estados: línea fina de un color
+Inherits=breeze,hicolor
+# Sin esto, KDE no los recolorea: salían negros sobre la barra negra (y en claro, para que salgan oscuros)
+FollowsColorScheme=true
+Directories=apps,places,preferences,devices,status
+
+[apps]
+Size=64
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[places]
+Size=64
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Places
+
+# Context=Applications, como Breeze: KDE (kicontheme.cpp) no conoce «Preferences» y se salta la carpeta entera; las
+# secciones caían en «preferences-system» o en el de Breeze (VM 2912, 30/11)
+[preferences]
+Size=64
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[devices]
+Size=64
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Devices
+
+[status]
+Size=64
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Status

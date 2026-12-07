@@ -1,0 +1,12 @@
+# Va a /etc/systemd/system/. Mira cada hora (y a los 15 min de encender) si falta la voz natural en un equipo que da
+# para ella; si falta y hay wifi, markai-voz-natural-bajar la baja. Si ya está (o el equipo no da), no hace nada.
+[Unit]
+Description=Markai OS · mirar si falta la voz natural
+
+[Timer]
+OnBootSec=15min
+OnUnitInactiveSec=1h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

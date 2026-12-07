@@ -1,0 +1,57 @@
+{
+  "buscar": {
+    "aciertos": "3/3",
+    "segundos": 10.6,
+    "detalle": [
+      {
+        "pregunta": "¿Cuánto se paga de alquiler al mes y qué día?",
+        "respuesta": "Se pagan 1.250 euros de alquiler cada mes, y la fecha de pago es el día 5, según el documento [contrato_local.txt].",
+        "ok": true
+      },
+      {
+        "pregunta": "¿Cuándo vence el seguro del negocio?",
+        "respuesta": "El seguro del negocio vence el 15 de enero de 2027, según lo indicado en el archivo [seguro.txt].",
+        "ok": true
+      },
+      {
+        "pregunta": "¿Quién hará el turno de los sábados?",
+        "respuesta": "Lucía hará el turno de los sábados según lo decidido en la reunión del equipo que se detalla en el archivo [reunion_equipo.txt].",
+        "ok": true
+      }
+    ]
+  },
+  "resumir": {
+    "aciertos": "8/8",
+    "faltan": [],
+    "segundos": 8.0,
+    "respuesta": "Aquí tienes el resumen del acta en 5 puntos cortos:\n\n1. El tercer trimestre cerró con ventas de **48.000 euros** (un **9%** más que el año anterior), impulsadas por la terraza, aunque los gastos subieron al contratar a Lucía.\n2. Se acordó pedir tres presupuestos para cambiar a una tarifa horaria de luz antes del **15 de noviembre**.\n3. Se decidió comprar la cafetera en diciembre (antes del **31**) con un tope de **3.000 euros**, ya que se amortiza en cuatro años.\n4. La implementación del botón de reservas en la web se pospone hasta enero por falta de presupuesto.\n5. La próxima reunión está convocada para el **19 de enero de 2027**."
+  },
+  "ordenar": {
+    "aciertos": "8/12",
+    "segundos": 7.2,
+    "respuesta": {
+      "factura_luz_septiembre.pdf": "Facturas",
+      "IMG_2041.jpg": "Fotos",
+      "contrato_alquiler_local.pdf": "Contratos",
+      "factura_tostadero_luna_oct.pdf": "Facturas",
+      "foto_terraza_verano.png": "Fotos",
+      "poliza_seguro_faro.pdf": "Facturas",
+      "carta_cafe_2026.docx": "Carta",
+      "menu_navidad_borrador.docx": "menú",
+      "IMG_2042.jpg": "Fotos",
+      "factura_electrica_norte_ago.pdf": "Facturas",
+      "contrato_lucia_media_jornada.pdf": "Contratos",
+      "precios_bebidas.xlsx": "menú"
+    }
+  },
+  "agenda": {
+    "aciertos": "4/4",
+    "segundos": 8.3,
+    "respuesta": "{\n  \"citas\": [\n    {\n      \"fecha\": \"2026-10-27\",\n      \"hora\": \"10:00\",\n      \"que\": \"Gestoría (Jorge) - Firmar lo del trimestre\"\n    },\n    {\n      \"fecha\": \"2026-10-29\",\n      \"hora\": \"17:00\",\n      \"que\": \"Tostadero Luna - Llegada del pedido\"\n    },\n    {\n      \"fecha\": \"2026-10-25\",\n      \"hora\": \"09:00\",\n      \"que\": \"Pablo - Apertura de tienda (tú no tienes que ir)\"\n    },\n    {\n      \"fecha\": \"2026-11-03\",\n      \"hora\": \"18:30\",\n      \"que\": \"Dentista - Cita\"\n    }\n  ]\n}"
+  },
+  "correo": {
+    "aciertos": "revisar a mano",
+    "segundos": 5.2,
+    "respuesta": "Hola Sergio,\n\nMuchas gracias por tu mensaje. ¡Claro que es posible! Tenemos hueco los sábados de noviembre por la tarde para vuestro cumpleaños.\n\n¿Te vendría bien el sábado 14 o el 21? Por favor, indícanos cuál prefieres y qué tipo de menú os gustaría incluir en la merienda. Una vez confirmemos la fecha y el menú, te enviaremos el presupuesto detallado.\n\nQuedamos a la espera de tu respuesta.\n\nUn saludo,\n\nAna"
+  }
+}

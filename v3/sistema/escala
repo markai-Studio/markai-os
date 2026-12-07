@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""escala · que la pantalla no quede «como un Windows sin el driver de video» (JC 20/11, Asus 1366×768).
+
+Plasma elige solo la resolución y la escala de cada pantalla la primera vez que la ve (KWin, chooseScale): con el
+tamaño en milímetros que dice la propia pantalla (EDID). Hay paneles que dicen un tamaño falso (p. ej. 160×90 mm,
+la proporción y no el tamaño) y un portátil sin tapa detectada se trata como teléfono: entonces una pantalla de
+1366×768 puede salir al 145 % y quedarse en 942×530 «píxeles lógicos». Todo enorme.
+
+Este programa lo lanza markai-escala.service al entrar (una vez, unos milisegundos, y termina: 0 % de CPU después):
+  · si una pantalla está por debajo de su resolución nativa, la pone en la nativa;
+  · si la escala automática deja menos de 720 px lógicos de alto (o 1280 de ancho), la baja a la mayor que sí los deja
+    (y nunca entre 100 % y 120 %, que se ve borroso: como hace KWin);
+  · cada pantalla se revisa SOLO la primera vez que se ve (~/.local/state/markai/pantallas.json): si la persona luego
+    cambia la escala en Ajustes, se respeta siempre.
+  · revisión 20/11: una pantalla conectada a mitad de sesión no la ve este programa (corre al entrar); si la persona la
+    puso al 175 % a propósito, al entrar la vez siguiente parecía «nueva» y se cambiaba. Por eso, antes de que arranque
+    KWin (markai-escala-antes.service, `escala --foto`), se apunta qué salidas tenía ya guardadas KWin en
+    ~/.config/kwinoutputconfig.json (su memoria de pantallas, Plasma 6): esas ya las conoce, y lo que tengan lo eligió
+    la persona o ya se revisó; no se tocan. Lo que KWin ve por primera vez en esta entrada sí se revisa. Sin esa foto
+    (la unidad no corrió) se hace como antes. No se mira el archivo después de arrancar KWin: KWin guarda en él
+    también lo que elige solo, así que entonces todo parecería ya elegido.
+  · sin modo preferido (la pantalla no dice cuál es el suyo) no se cambia la resolución: el de más píxeles puede ser
+    uno que la pantalla no aguanta; solo se mira la escala con el modo de ahora.
+Pantallas grandes con escala buena (4K al 200 %: 1920×1080 lógicos) no se tocan.
+Deja en el registro (journalctl --user -u markai-escala) qué pantalla ve, con qué tarjeta y qué hizo.
+
+  escala            revisa y corrige (lo normal)
+  escala --ver      solo dice lo que haría con una pantalla nueva, sin cambiar nada (lo usa verificar-escritorio)
+  escala --foto     apunta las salidas que KWin ya conoce (antes de que arranque; markai-escala-antes.service)
+"""
+import json
+import math
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+ESTADO = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local" / "state")) / "markai" / "pantallas.json"
+KWIN = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "kwinoutputconfig.json"
+FOTO = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "markai-pantallas-kwin.json"
+MIN_ALTO = 720      # px lógicos: lo mínimo para trabajar con una ventana, la barra de arriba y el dock
+MIN_ANCHO = 1280
+NOMBRE = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
+
+
+def _tam(m):
+    s = (m or {}).get("size") or {}
+    return int(s.get("width") or 0), int(s.get("height") or 0)
+
+
+def _modo(o, id_):
+    return next((m for m in o.get("modes") or [] if str(m.get("id")) == str(id_)), None)
+
+
+def nativo(o):
+    """El modo nativo: el preferido de la pantalla, o None si no dice ninguno (revisión 20/11: antes se tomaba el de más
+    píxeles, que en algunas pantallas es uno enorme que no aguantan)."""
+    for id_ in o.get("preferredModes") or []:
+        m = _modo(o, id_)
+        if m and _tam(m)[0]:
+            return m
+    return None
+
+
+def de_kwin(texto):
+    """Los conectores (eDP-1, HDMI-A-1…) que KWin tiene guardados en kwinoutputconfig.json. Tolerante con la forma
+    (Plasma 6: una lista de secciones {"name": "outputs", "data": [{"connectorName": …}]}): se busca connectorName en
+    las salidas guardadas. Si no se entiende, ninguna."""
+    try:
+        datos = json.loads(texto)
+    except ValueError:
+        return set()
+    hallados, pendientes = set(), [datos]
+    while pendientes:
+        x = pendientes.pop()
+        if isinstance(x, dict):
+            nombre = x.get("connectorName")
+            if isinstance(nombre, str) and NOMBRE.match(nombre):
+                hallados.add(nombre)
+            pendientes.extend(x.values())
+        elif isinstance(x, list):
+            pendientes.extend(x)
+    return hallados
+
+
+def escala_sana(ancho, alto):
+    """La mayor escala (en pasos de 5 %) que deja al menos MIN_ANCHO × MIN_ALTO lógicos; 1 si saldría < 1,2."""
+    s = min(alto / MIN_ALTO, ancho / MIN_ANCHO)
+    s = math.floor(s * 20 + 1e-9) / 20
+    return 1.0 if s < 1.2 else s
+
+
+def clave(o, m):
+    mm = o.get("sizeMM") or {}
+    return f"{o.get('name')}|{_tam(m)[0]}x{_tam(m)[1]}|{mm.get('width', 0)}x{mm.get('height', 0)}"
+
+
+def revisar(salidas, vistas, de_antes=frozenset()):
+    """(argumentos de kscreen-doctor, vistas nuevas, notas para el registro). No toca nada. `de_antes`: los conectores
+    que KWin ya tenía guardados antes de esta entrada (ver --foto): se respetan como están."""
+    partes, nuevas, notas = [], dict(vistas), []
+    for o in salidas:
+        nombre = str(o.get("name") or "")
+        if not (o.get("connected") and o.get("enabled") and NOMBRE.match(nombre)):
+            continue
+        preferido = nativo(o)
+        actual = _modo(o, o.get("currentModeId"))
+        nat = preferido or actual   # sin modo preferido: el de ahora (no se cambia la resolución)
+        if not nat or not _tam(nat)[0]:
+            continue
+        ancho, alto = _tam(nat)
+        actual = actual or nat
+        escala = float(o.get("scale") or 1)
+        mm = o.get("sizeMM") or {}
+        dpi = round(alto / (mm["height"] / 25.4)) if mm.get("height", 0) >= 3 else None
+        notas.append(f"{nombre}: nativa {ancho}×{alto}, ahora {_tam(actual)[0]}×{_tam(actual)[1]} al {escala:.0%}, "
+                     f"{mm.get('width', '?')}×{mm.get('height', '?')} mm" + (f" ({dpi} ppp)" if dpi else ""))
+        k = clave(o, nat)
+        if k in vistas:
+            continue                         # ya revisada: lo que haya ahora es lo que eligió la persona
+        if nombre in de_antes:
+            # KWin ya la conocía antes de entrar (p. ej. conectada a mitad de la sesión anterior): lo que tiene lo
+            # eligió la persona o ya se revisó; se apunta y no se toca
+            nuevas[k] = {"de_kwin": True}
+            notas.append(f"{nombre}: KWin ya la tenía guardada; se respeta como está")
+            continue
+        hecho = {}
+        if preferido and _tam(actual)[0] * _tam(actual)[1] < ancho * alto:
+            partes.append(f"output.{nombre}.mode.{nat['id']}")
+            hecho["modo"] = f"{ancho}x{alto}"
+            notas.append(f"{nombre}: estaba por debajo de su resolución nativa → {ancho}×{alto}")
+        if escala > 1 and (alto / escala < MIN_ALTO or ancho / escala < MIN_ANCHO):
+            buena = escala_sana(ancho, alto)
+            if buena < escala:
+                partes.append(f"output.{nombre}.scale.{buena:g}")
+                hecho["escala"] = buena
+                notas.append(f"{nombre}: la escala automática ({escala:.0%}) dejaba {round(ancho / escala)}×"
+                             f"{round(alto / escala)} lógicos → {buena:.0%} ({round(ancho / buena)}×{round(alto / buena)})")
+        nuevas[k] = hecho or {"bien": True}
+    return partes, nuevas, notas
+
+
+def tarjetas():
+    """Qué controlador mueve cada tarjeta de video (simpledrm = sin controlador: todo grande y sin efectos)."""
+    vistos = []
+    for c in sorted(pathlib.Path("/sys/class/drm").glob("card[0-9]")):
+        try:
+            vistos.append(f"{c.name}={os.path.basename(os.readlink(c / 'device' / 'driver'))}")
+        except OSError:
+            pass
+    return vistos
+
+
+def salidas():
+    r = subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True, timeout=20)
+    texto = r.stdout or ""
+    datos, _ = json.JSONDecoder().raw_decode(texto[texto.index("{"):])
+    return [o for o in datos.get("outputs", []) if isinstance(o, dict)]
+
+
+def foto():
+    """Antes de que arranque KWin: qué salidas tiene ya guardadas (o ninguna, si aún no hay archivo)."""
+    try:
+        conocidas = de_kwin(KWIN.read_text())
+    except OSError:
+        conocidas = set()
+    try:
+        tmp = FOTO.with_suffix(".tmp")
+        tmp.write_text(json.dumps(sorted(conocidas)))
+        tmp.replace(FOTO)
+    except OSError as e:
+        print(f"escala: no se pudo apuntar la foto ({type(e).__name__})", file=sys.stderr)
+    return 0
+
+
+def de_antes():
+    """La foto de antes de KWin, o un conjunto vacío si no la hay (entonces, como siempre)."""
+    try:
+        lista = json.loads(FOTO.read_text())
+    except (OSError, ValueError):
+        return set()
+    return {n for n in lista if isinstance(n, str) and NOMBRE.match(n)} if isinstance(lista, list) else set()
+
+
+def main(argv):
+    if "--foto" in argv:
+        return foto()
+    solo_ver = "--ver" in argv
+    try:
+        vistas = json.loads(ESTADO.read_text())
+        if not isinstance(vistas, dict):
+            vistas = {}
+    except (OSError, ValueError):
+        vistas = {}
+    try:
+        lista = salidas()
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        print(f"escala: no se pudo leer la pantalla ({type(e).__name__})", file=sys.stderr)
+        return 0                              # sin kscreen-doctor no se toca nada (y la sesión sigue)
+    # --ver: como si fuera la primera vez
+    partes, nuevas, notas = revisar(lista, {} if solo_ver else vistas, set() if solo_ver else de_antes())
+    drm = tarjetas()
+    if drm:
+        notas.append("tarjetas: " + ", ".join(drm))
+        if all(t.endswith("=simpledrm") for t in drm):
+            notas.append("AVISO: solo simpledrm: la gráfica no tiene controlador (¿nomodeset?); todo se verá grande")
+    for n in notas:
+        print(f"escala: {n}", file=sys.stderr)
+    if solo_ver:
+        print(" ".join(partes) if partes else "nada que cambiar")
+        return 0
+    if partes:
+        r = subprocess.run(["kscreen-doctor", *partes], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            print(f"escala: kscreen-doctor no pudo: {(r.stderr or '')[:200]}", file=sys.stderr)
+            return 0                          # se vuelve a intentar al entrar la próxima vez
+    if nuevas != vistas:
+        ESTADO.parent.mkdir(parents=True, exist_ok=True)
+        tmp = ESTADO.with_suffix(".tmp")
+        tmp.write_text(json.dumps(nuevas, ensure_ascii=False, indent=1))
+        tmp.replace(ESTADO)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

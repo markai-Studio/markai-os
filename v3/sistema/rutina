@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""rutina · la hora de una rutina programada («haz modo trabajo los lunes a las 9», JC 26/11: «Markai aprende»).
+
+Lo lanza el temporizador de systemd que pone el núcleo (aprende.programar):  rutina <id>
+Solo lleva el id de la rutina (10 cifras hexadecimales): el nombre y los pasos los busca el núcleo en lo que aprendió
+de la persona, y cada paso pasa por sus frenos como si lo dijera ella tras «Markai» (lo que cambie algo pide su «sí»).
+Con la pantalla bloqueada no hace nada: espera a que se desbloquee (como mucho 4 horas; si no, esa vez no se hace).
+Si el núcleo no contesta, no se hace (nunca se hace nada por otro camino). Errores: solo al registro.
+"""
+import asyncio
+import json
+import os
+import re
+import socket
+import sys
+import time
+
+for _ruta in ("/usr/lib/markai/v3/nucleo", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nucleo")):
+    if os.path.isdir(_ruta):
+        sys.path.insert(0, _ruta)
+        break
+from nucleo import pantalla_bloqueada, ruta_socket  # noqa: E402
+
+ESPERA_BLOQUEO = 4 * 3600
+
+
+def esperar_desbloqueo(bloqueada=None, dormir=time.sleep, tope=ESPERA_BLOQUEO, paso=60):
+    bloqueada = bloqueada or (lambda: asyncio.run(pantalla_bloqueada()))
+    esperado = 0
+    while bloqueada():
+        if esperado >= tope:
+            return False
+        dormir(paso)
+        esperado += paso
+    return True
+
+
+def al_nucleo(rid):
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10)
+        s.connect(ruta_socket())
+        for msg in ({"tipo": "hola", "soy": "rutina"}, {"tipo": "rutina", "id": rid}):
+            s.sendall((json.dumps(msg) + "\n").encode())
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+if __name__ == "__main__":
+    rid = (sys.argv[1:2] or [""])[0]
+    if not re.fullmatch(r"[0-9a-f]{10}", rid):
+        sys.exit(2)
+    if esperar_desbloqueo():
+        al_nucleo(rid)

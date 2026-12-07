@@ -1,0 +1,77 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 29_markai_otros · en el menú de Markai, cada otro Linux por SU PROPIO arranque (doble arranque, 28/11).
+#
+# Por qué: os-prober pone a los otros Linux arrancando su núcleo directamente desde el GRUB de Markai. Con Secure
+# Boot eso falla («bad shim lock signature»: el shim de Markai no conoce la firma de Debian, Fedora…). Aquí cada
+# sistema que tenga su carpeta en la partición EFI (EFI/debian, EFI/fedora…) sale también pasando por su shim,
+# firmado por Microsoft: arranca con Secure Boot y sin él. Sin shim (EFI/grub de Arch…), solo si Secure Boot está
+# apagado, porque con él no arrancaría. Windows no hace falta (os-prober ya lo encadena así).
+# Solo nombres de carpeta y de archivo sencillos (letras, números, «.», «_», «-»): lo demás podría romper el menú o
+# meter órdenes en él. Lo lee grub-mkconfig (update-grub) en el sistema instalado; sin partición EFI, no añade nada.
+set -e
+prefix=/usr
+exec_prefix=/usr
+datarootdir=/usr/share
+. "$datarootdir/grub/grub-mkconfig_lib"
+
+ESP=${MARKAI_ESP:-/boot/efi}
+[ -d /sys/firmware/efi ] || [ -n "${MARKAI_ESP:-}" ] || exit 0
+[ -d "$ESP/EFI" ] || exit 0
+case "$(uname -m)" in
+  aarch64) arq=aa64 ;;
+  *) arq=x64 ;;
+esac
+arq=${MARKAI_EFI_ARQ:-$arq}   # para las pruebas en otra arquitectura
+dispositivo=$(${grub_probe:-grub-probe} --target=device "$ESP" 2>/dev/null || true)
+[ -n "$dispositivo" ] || exit 0
+
+secure_boot() {   # ¿Secure Boot encendido? (MARKAI_SB=1/0: para las pruebas)
+  [ -n "${MARKAI_SB:-}" ] && { [ "$MARKAI_SB" = 1 ]; return; }
+  for v in /sys/firmware/efi/efivars/SecureBoot-*; do
+    [ -f "$v" ] || continue
+    [ "$(od -An -tu1 -j4 -N1 "$v" 2>/dev/null | tr -d ' ')" = 1 ] && return 0
+  done
+  return 1
+}
+sencillo() { printf '%s' "$1" | grep -qx '[A-Za-z0-9._-]\{1,\}'; }
+
+nombre_de() {   # el nombre que se ve: el de los sistemas conocidos o la carpeta tal cual (ya es sencilla)
+  case "$(echo "$1" | tr A-Z a-z)" in
+    debian) echo "Debian" ;; ubuntu) echo "Ubuntu" ;; fedora) echo "Fedora" ;; opensuse|opensuse-tumbleweed) echo "openSUSE" ;;
+    linuxmint|mint) echo "Linux Mint" ;; pop) echo "Pop!_OS" ;; zorin) echo "Zorin OS" ;; elementary) echo "elementary OS" ;;
+    centos) echo "CentOS" ;; rocky) echo "Rocky Linux" ;; almalinux) echo "AlmaLinux" ;; arch|grub) echo "Arch Linux" ;;
+    manjaro) echo "Manjaro" ;; kali) echo "Kali Linux" ;; neon) echo "KDE neon" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+buscados="shim$arq.efi shim.efi"   # shim.efi: el de openSUSE
+secure_boot || buscados="$buscados grub$arq.efi"
+for d in "$ESP"/EFI/*/; do
+  [ -d "$d" ] || continue
+  carpeta=$(basename "$d")
+  case "$(echo "$carpeta" | tr a-z A-Z)" in
+    BOOT|MICROSOFT|MARKAI_OS|MARKAI) continue ;;
+  esac
+  if ! sencillo "$carpeta"; then
+    echo "29_markai_otros: me salto la carpeta EFI con un nombre raro" >&2
+    continue
+  fi
+  bin=""
+  for b in $buscados; do
+    for f in "$d"*; do
+      [ "$(basename "$f" | tr A-Z a-z)" = "$b" ] && sencillo "$(basename "$f")" && { bin=$(basename "$f"); break 2; }
+    done
+  done
+  [ -n "$bin" ] || continue
+  nombre=$(nombre_de "$carpeta")
+  echo "Encontrado el arranque propio de $nombre: /EFI/$carpeta/$bin" >&2
+  cat <<ENTRADA
+menuentry '$nombre' --class os --id 'markai-otro-$carpeta' {
+$(prepare_grub_to_access_device "$dispositivo" | sed 's/^/\t/')
+	chainloader /EFI/$carpeta/$bin
+}
+ENTRADA
+done
+exit 0

@@ -1,0 +1,15 @@
+# Markai OS v3 · ¿toca avisar de la copia de seguridad? (JC 24/11). Solo mira si está la memoria de copias y cuándo fue
+# la última; no copia nada. Lo lanzan markai-copias.path (al conectar una memoria) y markai-copias.timer (semanal).
+[Unit]
+Description=Markai OS · aviso de la copia de seguridad
+After=graphical-session.target markai-nucleo.service
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+# udisks tarda un momento en dejar la memoria montada y con su nombre
+ExecStartPre=/usr/bin/sleep 5
+ExecStart=/usr/bin/python3 /usr/lib/markai/v3/sistema/copias
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=60

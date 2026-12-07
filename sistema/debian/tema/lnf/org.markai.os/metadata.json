@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [ { "Name": "Markai Studio" } ],
+        "Category": "",
+        "Description": "Negro, blanco y la esfera",
+        "Id": "org.markai.os",
+        "License": "GPL-3.0-or-later",
+        "Name": "Markai OS",
+        "Website": "https://markaistudio.com"
+    },
+    "X-Plasma-APIVersion": "2"
+}

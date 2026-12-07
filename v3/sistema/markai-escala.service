@@ -1,0 +1,16 @@
+# Markai OS v3 · revisa la resolución y la escala de cada pantalla nueva al entrar (JC 20/11: «todo se ve muy grande,
+# como un Windows sin el driver de video»). Unos milisegundos y termina; cada pantalla, solo la primera vez que se ve
+# (después manda lo que elija la persona en Ajustes). Qué vio y qué hizo: journalctl --user -u markai-escala
+[Unit]
+Description=Markai OS · resolución y escala de la pantalla
+PartOf=graphical-session.target
+After=graphical-session.target plasma-kwin_wayland.service
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/markai/v3/sistema/escala
+TimeoutStartSec=40
+
+[Install]
+WantedBy=graphical-session.target

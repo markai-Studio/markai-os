@@ -1,0 +1,15 @@
+# Markai OS v3 · ¿hay una actualización de Markai por internet? (beta pública, 25/11). Baja solo el manifiesto firmado
+# (unos cientos de bytes), y solo con internet que no se cobre por datos; si hay una nueva, la pregunta en la barra.
+# También cuenta cómo fue la última que se puso. No instala nada: eso lo hace el brazo tras el «sí».
+# Lo lanzan markai-novedades.timer (de vez en cuando) y markai-novedades.path (al terminar una actualización).
+[Unit]
+Description=Markai OS · actualizaciones de Markai
+After=graphical-session.target markai-nucleo.service network-online.target
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/markai/v3/sistema/novedades
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=120

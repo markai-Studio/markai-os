@@ -1,0 +1,110 @@
+{
+ "markai-os-claro": {
+  "viewBox": [
+   -4,
+   -87.24,
+   435.29,
+   115.24
+  ],
+  "cx": 311.3,
+  "cy": -72.27,
+  "r_anillo": 7.4,
+  "trazo": 6.11,
+  "r_esfera": 10.455,
+  "relativo": {
+   "x": 0.7243,
+   "y": 0.1299,
+   "diametro_sobre_ancho": 0.048
+  }
+ },
+ "markai-os-oscuro": {
+  "viewBox": [
+   -4,
+   -87.24,
+   435.29,
+   115.24
+  ],
+  "cx": 311.3,
+  "cy": -72.27,
+  "r_anillo": 7.4,
+  "trazo": 6.11,
+  "r_esfera": 10.455,
+  "relativo": {
+   "x": 0.7243,
+   "y": 0.1299,
+   "diametro_sobre_ancho": 0.048
+  }
+ },
+ "markai-os-negro": {
+  "viewBox": [
+   -4,
+   -87.24,
+   435.29,
+   115.24
+  ],
+  "cx": 311.3,
+  "cy": -72.27,
+  "r_anillo": 7.4,
+  "trazo": 6.11,
+  "r_esfera": 10.455,
+  "relativo": {
+   "x": 0.7243,
+   "y": 0.1299,
+   "diametro_sobre_ancho": 0.048
+  }
+ },
+ "markai-os-bianco": {
+  "viewBox": [
+   -4,
+   -87.24,
+   435.29,
+   115.24
+  ],
+  "cx": 311.3,
+  "cy": -72.27,
+  "r_anillo": 7.4,
+  "trazo": 6.11,
+  "r_esfera": 10.455,
+  "relativo": {
+   "x": 0.7243,
+   "y": 0.1299,
+   "diametro_sobre_ancho": 0.048
+  }
+ },
+ "simbolo-i-claro": {
+  "viewBox": [
+   -25.79,
+   -93.36,
+   80,
+   104
+  ],
+  "cx": 14.21,
+  "cy": -72.27,
+  "r_anillo": 7.4,
+  "trazo": 6.11,
+  "r_esfera": 10.455,
+  "relativo": {
+   "x": 0.5,
+   "y": 0.2028,
+   "diametro_sobre_ancho": 0.2614
+  }
+ },
+ "simbolo-i-oscuro": {
+  "viewBox": [
+   -25.79,
+   -93.36,
+   80,
+   104
+  ],
+  "cx": 14.21,
+  "cy": -72.27,
+  "r_anillo": 7.4,
+  "trazo": 6.11,
+  "r_esfera": 10.455,
+  "relativo": {
+   "x": 0.5,
+   "y": 0.2028,
+   "diametro_sobre_ancho": 0.2614
+  }
+ }
+}

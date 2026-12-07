@@ -1,0 +1,61 @@
+# Va a /etc/systemd/system/. El dictado sin internet en un equipo que no lo trae (actualizado por USB): se baja UNA vez
+# cuando hay internet, en silencio, despacio (no se come la conexión de la casa) y nunca con datos del celular; con
+# las huellas fijas de dictado_local.py (las del banco de voz). Lo lanza markai-dictado-bajar.timer; si ya está (la
+# ISO lo trae, o ya se bajó y se pasó), ni arranca. Mientras no esté, el dictado sigue con la nube.
+# Revisión 25/11: baja un usuario de usar y tirar (DynamicUser, sin otros usos; antes, «markai») y solo el paso de
+# root (ExecStartPost=+, nada más que copiar) lo pasa a /usr/lib/markai/dictado, de root y 0644, mirando la huella
+# (sha256) de cada archivo sobre lo mismo que copia. El dictado solo carga de ahí.
+# JC 26/11: la misma unidad baja también la voz sin internet «rápida» (Piper davefx, voz_local.py) a
+# /usr/lib/markai/voz/piper: el mismo usuario de usar y tirar, la misma bajada lenta y el mismo paso de root, que solo
+# copia lo que cuadra con su huella. Arranca si falta cualquiera de las dos («|»); lo que ya está ni se toca. Cada paso
+# con «-»: si uno falla, el otro sigue (y el temporizador lo vuelve a intentar en una hora). En los equipos con la ald de
+# antes (licencia de investigación), la actualización la quita (voz_local.py quitar-vieja) y esta unidad pone davefx.
+# La voz natural (Kokoro) la baja otra unidad, solo en equipos modernos: markai-voz-natural-bajar.
+[Unit]
+Description=Markai OS · bajar el dictado y la voz sin internet (una vez)
+After=network-online.target
+Wants=network-online.target
+ConditionArchitecture=x86-64
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=|!/usr/lib/markai/dictado/canary/encoder.int8.onnx
+ConditionPathExists=|!/usr/lib/markai/voz/piper/modelo.onnx
+
+[Service]
+Type=oneshot
+# Sin privilegios: un usuario de usar y tirar, que solo puede escribir en /var/lib/markai-dictado (0700)
+DynamicUser=yes
+ExecStart=-/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/dictado_local.py bajar
+ExecStart=-/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/voz_local.py bajar
+# «+»: solo estos pasos, root y sin el encierro de abajo (escriben en /usr/lib). Comprueban y copian; nada más.
+ExecStartPost=-+/usr/bin/python3 -I /usr/lib/markai/v3/sistema/dictado_local.py pasar
+ExecStartPost=-+/usr/bin/python3 -I /usr/lib/markai/v3/sistema/voz_local.py pasar
+# y lo bajado, ya pasado, fuera (otra vez sin privilegios)
+ExecStartPost=-/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/dictado_local.py limpiar
+ExecStartPost=-/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/voz_local.py limpiar
+StateDirectory=markai-dictado
+StateDirectoryMode=0700
+TimeoutStartSec=3h
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryMax=300M
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

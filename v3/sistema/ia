@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""ia · la IA local de Markai OS (llama.cpp). Lo usan los servicios, no las personas.
+v3: copia de sistema/ia con un cambio: llama-server usa los núcleos físicos menos uno (mínimo 1), no todos
+(auditoría v2: sin -t se comía la CPU y la voz y el escritorio se quedaban sin aire).
+
+  ia elegir          (como administrador, antes de arrancar) qué IA usar: la que eligió la persona si la tiene (la que
+                     bajó con su «sí» sigue aunque una actualización cambie lo que propone el equipo), si no la que da
+                     el equipo entre las instaladas. La deja en /etc/markai/ia.conf (sin tocar GPU=no).
+  ia servir          arranca llama-server con esa IA (como su usuario sin privilegios), en la tarjeta de video si
+                     sirve: entera si cabe; si no, repartida con el procesador.
+  ia mejorar ARCHIVO (como administrador, de fondo: lo lanza el brazo tras el «sí» de la persona; JC 17/11) baja una
+                     IA de la lista cerrada (equipo.DESCARGAS) desde su versión fija, sigue donde se quedó si se corta,
+                     comprueba su huella, la prueba con una pregunta corta y solo entonces se queda con ella; si la
+                     prueba falla, vuelve a la de antes. Cuenta cómo va en equipo.ESTADO_MEJORA. Parar la unidad
+                     (systemctl stop) la cancela.
+  ia bajar NIVEL     lo mismo, por nivel (media, alta, muy alta): lo usa la v2.
+  ia llave           (como administrador, antes de arrancar; auditoría 22/11) la llave de la IA local: aleatoria, una
+                     por equipo, en /etc/markai/ia.llave (root:markai-llave-ia, 0640). Sin ella, cualquier página abierta en
+                     el navegador podía mandarle trabajo a 127.0.0.1:8090 y leer lo que contesta. La leen el servicio
+                     (grupo markai-llave-ia) y las personas del equipo (las mete en ese grupo; vale desde su próxima entrada).
+"""
+import grp
+import hashlib
+import json
+import os
+import pathlib
+import pwd
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, "/usr/lib/markai")
+try:
+    import equipo  # noqa: E402
+except Exception as _e:  # revisión 17/11: si «ia mejorar» no arranca, el núcleo se entera en vez de esperar horas
+    if sys.argv[1:2] in (["mejorar"], ["bajar"]):
+        _ruta = pathlib.Path(os.environ.get("MARKAI_IA_ESTADO", "/run/markai-ia-mejorar/estado.json"))
+        try:
+            _ruta.parent.mkdir(parents=True, exist_ok=True)
+            _ruta.write_text(json.dumps({"archivo": "", "nivel": "", "fase": "fallo", "motivo": f"equipo: {_e}",
+                                         "inicio": time.time(), "cuando": time.time()}))
+            _ruta.chmod(0o644)
+        except OSError:
+            pass
+    raise
+
+CONF = pathlib.Path(os.environ.get("MARKAI_IA_CONF", "/etc/markai/ia.conf"))
+LO_LEIDO = pathlib.Path("/var/lib/markai-ia")
+CONFIG = pathlib.Path(os.environ.get("MARKAI_CONFIG", "/var/lib/markai/config.json"))
+MOTOR = "/usr/lib/markai/llama/llama-server"
+URL_BASE = "https://huggingface.co"
+SERVICIO = "markai-ia.service"
+IA_URL = "http://127.0.0.1:8090"
+LLAVE = pathlib.Path(os.environ.get("MARKAI_IA_LLAVE", "/etc/markai/ia.llave"))
+GRUPO = "markai-llave-ia"
+# Auditoría 22/11: con la nube conectada, la IA local tenía 1,7 GB ocupados todo el día sin contestar nada. Tras este
+# rato sin pedidos, llama-server suelta el modelo (la memoria vuelve al equipo) y lo vuelve a cargar solo con el
+# siguiente pedido; lo ya leído de las instrucciones sigue en el disco (--slot-save-path) y el puente lo recupera al
+# despertar (unos segundos, no los ~2 min de leerlo otra vez). DORMIR=no en /etc/markai/ia.conf lo apaga.
+DORMIR_S = 600
+LOTE_CPU = 128   # tokens por lote al leer en el procesador (ver argumentos_servidor)
+# Asus 25/11: llama-server (b11606) guarda en memoria lo ya leído de cada pedido que deja atrás (--cache-ram) para
+# recuperarlo si vuelve, con un tope por defecto de 8.192 MiB: en un equipo de 8 GB, cada juego calentado de fondo y
+# cada conversación (unos 100 MB con sus puntos de control, estimado) se iban quedando en la memoria. Con este tope caben la
+# conversación y un par de juegos; lo demás está en el disco (--slot-save-path). Medir en el Asus: memoria del motor
+# tras calentar los 7 juegos (antes y después) y que la conversación siga leyendo solo lo nuevo.
+CACHE_RAM_MIB = 512
+
+
+def leer_conf():
+    try:
+        return dict(l.strip().split("=", 1) for l in CONF.read_text().splitlines() if "=" in l)
+    except OSError:
+        return {}
+
+
+def escribir_conf(modelo):
+    """MODELO=… nuevo; lo demás que hubiera (GPU=no) se queda."""
+    conf = leer_conf()
+    conf["MODELO"] = modelo
+    nuevo = "".join(f"{k}={v}\n" for k, v in conf.items())
+    if not CONF.exists() or CONF.read_text() != nuevo:
+        CONF.parent.mkdir(parents=True, exist_ok=True)
+        CONF.write_text(nuevo)
+
+
+# Amigo de JC 30/11 (2611b → actualización 2911): había bajado la IA alta y, tras actualizar, volvió a la básica. La
+# 2911 trajo equipo.py con la Arc integrada de los Core Ultra contada por la memoria del equipo (ya no por la «memoria
+# de video»): la propuesta bajó de alta a media y elegir() se quedaba con la mejor instalada que no pasara de ella, la
+# básica. Regla (JC 30/11): una actualización nunca cambia la IA que la persona eligió. La que se baja con su «sí»
+# queda apuntada (ELEGIDA= en /etc/markai/ia.conf, que ninguna actualización toca) y manda mientras esté su archivo;
+# sin apunte (las bajadas de antes), manda la más potente que la persona bajó (la de la ISO es la básica: las otras
+# solo llegan con «ia mejorar»). Solo si no arranca (ARRANQUES_MAX arranques en ARRANQUES_S, p. ej. no le cabe tras
+# cambiar de equipo) se vuelve, hasta el próximo encendido, a la que da el equipo.
+DE_LA_ISO = set(equipo.VERSIONES["básica"])
+ARRANQUES = pathlib.Path(os.environ.get("MARKAI_IA_ARRANQUES", "/run/markai-ia-arranques.json"))
+ARRANQUES_S = 1800
+ARRANQUES_MAX = 4
+
+
+def por_equipo(hay, propuesta):
+    """La que da el equipo: la propuesta o, si no está, la mejor instalada que no pase de ella (de su nivel, la más
+    nueva); sin propuesta, la más sencilla."""
+    orden = equipo.ARCHIVOS   # de la más potente a la más sencilla; de un nivel, la versión nueva antes
+    if propuesta not in orden:
+        return hay[-1]
+    return next((m for m in hay if orden.index(m) >= orden.index(propuesta)), hay[-1])
+
+
+def escoger(hay, pedida, elegida, propuesta, falla=False):
+    """Qué IA usar entre las instaladas (`hay`, de la más potente a la más sencilla): la que pidió la persona
+    (config.json), la que bajó con su «sí» (ELEGIDA) o, sin apunte, la más potente que bajó; si no, la del equipo.
+    Con `falla` (la elegida no arranca), la del equipo."""
+    if not falla:
+        if pedida in hay:
+            return pedida
+        if elegida in hay:
+            return elegida
+        bajadas = [m for m in hay if m not in DE_LA_ISO]
+        if bajadas:
+            return bajadas[0]
+    return por_equipo(hay, propuesta)
+
+
+def contar_arranque(ahora=None):
+    """Apunta este arranque del servicio (en /run: se vacía al apagar). → True si ya van ARRANQUES_MAX en
+    ARRANQUES_S: la IA elegida no llega a arrancar."""
+    ahora = time.time() if ahora is None else ahora
+    try:
+        previos = [t for t in json.loads(ARRANQUES.read_text()) if isinstance(t, (int, float)) and ahora - t < ARRANQUES_S]
+    except (OSError, ValueError, TypeError):
+        previos = []
+    previos.append(ahora)
+    try:
+        ARRANQUES.write_text(json.dumps(previos[-20:]))
+    except OSError:
+        pass
+    return len(previos) > ARRANQUES_MAX
+
+
+def elegir(forzar=None, contar=False):
+    """Deja en ia.conf la IA a usar (ver escoger). `forzar`: la que se está probando («ia mejorar»). `contar`: lo
+    llama el servicio al arrancar (cuenta los arranques para no quedarse sin IA si la elegida no carga)."""
+    hay = equipo.instaladas()
+    if not hay:
+        sys.exit("No hay ninguna IA instalada en " + equipo.CARPETA_IA)
+    if forzar in hay:
+        modelo = forzar
+    else:
+        try:
+            pedida = json.loads(CONFIG.read_text()).get("modelo") or ""
+        except (OSError, ValueError, AttributeError):
+            pedida = ""
+        r = equipo.revisar()
+        propuesta = r["propuesta"]["archivo"] if r["propuesta"] else None
+        falla = contar_arranque() if contar else False
+        modelo = escoger(hay, pedida, leer_conf().get("ELEGIDA", ""), propuesta, falla)
+        if falla and modelo != escoger(hay, pedida, leer_conf().get("ELEGIDA", ""), propuesta):
+            print("La IA elegida no llega a arrancar: hasta el próximo encendido, la que da el equipo.", file=sys.stderr)
+    escribir_conf(f"{equipo.CARPETA_IA}/{modelo}.gguf")
+    # Lo ya leído de cada versión de las instrucciones ocupa ~120 MB: se guardan las ocho últimas (una por juego de
+    # herramientas, enrutador.KITS, y alguna de antes)
+    viejos = sorted(LO_LEIDO.glob("markai-*.bin"), key=lambda f: f.stat().st_mtime, reverse=True)[8:]
+    for f in viejos:
+        f.unlink()
+    print(f"IA: {modelo}")
+
+
+def le_va(archivo):
+    """¿El equipo la daría (la propuesta llega a ella)? Lo mira «ia mejorar» antes de ponerla."""
+    r = equipo.revisar()
+    propuesta = r["propuesta"]["archivo"] if r["propuesta"] else None
+    orden = equipo.ARCHIVOS
+    return propuesta in orden and orden.index(archivo) >= orden.index(propuesta)
+
+
+def apuntar_elegida(archivo):
+    """ELEGIDA=… en ia.conf (lo demás se queda): la IA que la persona bajó con su «sí»."""
+    conf = leer_conf()
+    conf["ELEGIDA"] = archivo
+    CONF.parent.mkdir(parents=True, exist_ok=True)
+    CONF.write_text("".join(f"{k}={v}\n" for k, v in conf.items()))
+
+
+def nucleos_fisicos():
+    """Núcleos de verdad (sin contar los hilos de hiperproceso), mirando la topología del procesador."""
+    vistos = set()
+    for cpu in pathlib.Path("/sys/devices/system/cpu").glob("cpu[0-9]*"):
+        try:
+            if (cpu / "online").exists() and (cpu / "online").read_text().strip() == "0":
+                continue
+            vistos.add(((cpu / "topology/physical_package_id").read_text().strip(),
+                        (cpu / "topology/core_id").read_text().strip()))
+        except OSError:
+            continue
+    return len(vistos) or os.cpu_count() or 1
+
+
+def hilos():
+    """Los núcleos físicos menos uno, para dejar uno al escritorio; con 2 o menos, todos: con uno solo la IA no
+    terminaba nunca (Asus i7-3537U, 06/11). El escritorio no se ahoga igual: ceder.conf le da a la IA poco peso."""
+    n = nucleos_fisicos()
+    return n if n <= 2 else n - 1
+
+
+def hilos_lectura():
+    """Para leer lo que se le pide (la parte lenta en un equipo viejo) sirven también los hilos lógicos."""
+    return max(hilos(), (os.cpu_count() or 1) - 1)
+
+
+def aceleracion(modelo=None, listado=None):
+    """Los argumentos para usar la tarjeta de video si sirve; si no, todo en el procesador. Se puede apagar con
+    GPU=no en /etc/markai/ia.conf (por si una tarjeta da problemas).
+    La tarjeta la ve llama.cpp por Vulkan (la ISO lo compila con GGML_VULKAN): NVIDIA (con su controlador o con el
+    libre, NVK), AMD (RADV) e Intel modernas (ANV), con un solo programa. Si la IA no cabe entera en la tarjeta
+    (la muy alta en una de 12 GB), se reparte con el procesador (equipo.reparto)."""
+    if leer_conf().get("GPU", "").lower() in ("no", "0", "false"):
+        apuntar_tarjeta(None)
+        return ["--device", "none"]
+    if listado is None:
+        try:
+            listado = subprocess.run([MOTOR, "--list-devices"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            apuntar_tarjeta(None)
+            return ["--device", "none"]
+    tarjeta = equipo.tarjeta_util(listado)
+    print(f"IA en {'la tarjeta ' + tarjeta[1] if tarjeta else 'el procesador'}", file=sys.stderr, flush=True)
+    apuntar_tarjeta(tarjeta)
+    if not tarjeta:
+        return ["--device", "none"]
+    nombre = pathlib.Path(modelo or "").name.removesuffix(".gguf")
+    try:
+        tamano = pathlib.Path(modelo).stat().st_size / 1024**3
+    except (OSError, TypeError):
+        tamano = None
+    if tamano is None or nombre not in equipo.FORMA:
+        return ["--device", tarjeta[0], "-ngl", "99"]
+    capas, expertos = equipo.FORMA[nombre]
+    reparto = equipo.reparto(tamano, capas, expertos, tarjeta[2] / 1024)
+    return ["--device", tarjeta[0], *reparto] if reparto else ["--device", "none"]
+
+
+def apuntar_tarjeta(tarjeta):
+    """Deja dicho qué tarjeta usa el servicio de verdad ({} = el procesador), para que la IA que se propone
+    (equipo.tarjeta_grafica) sea la que el servicio puede mover. La carpeta la crea systemd (RuntimeDirectory)."""
+    ruta = equipo.TARJETA_IA
+    if not ruta.parent.is_dir():
+        return
+    datos = {"dispositivo": tarjeta[0], "nombre": tarjeta[1], "mib": tarjeta[2]} if tarjeta else {}
+    try:
+        temporal = ruta.with_suffix(".nuevo")
+        temporal.write_text(json.dumps(datos, ensure_ascii=False))
+        temporal.chmod(0o644)
+        temporal.replace(ruta)
+    except OSError as e:
+        print(f"No pude apuntar la tarjeta: {e}", file=sys.stderr)
+
+
+def servir():
+    conf = leer_conf()
+    os.execv(MOTOR, [MOTOR, *argumentos_servidor(conf["MODELO"], conf)])
+
+
+def cabeceras(extra=None):
+    """Las cabeceras para hablar con la IA local: su llave si se puede leer (root, o alguien del grupo markai-llave-ia)."""
+    c = dict(extra or {})
+    try:
+        valor = LLAVE.read_text().strip()
+    except OSError:
+        valor = ""
+    if valor:
+        c["Authorization"] = f"Bearer {valor}"
+    return c
+
+
+def _personas():
+    """Las cuentas de personas del equipo (uid 1000-59999 con una consola de verdad): la sesión en vivo y las del
+    instalador. Las del sistema (sin entrada) no."""
+    for p in pwd.getpwall():
+        if 1000 <= p.pw_uid < 60000 and not p.pw_shell.endswith(("nologin", "false")):
+            yield p.pw_name
+
+
+def llave(ruta=None, personas=None, grupo=GRUPO):
+    """Crea la llave si falta (32 bytes al azar) y deja el archivo root:markai-llave-ia 0640; mete en el grupo a las
+    personas que aún no estén. Nunca la escribe en pantalla ni en el registro. → la ruta."""
+    ruta = pathlib.Path(ruta or LLAVE)
+    try:
+        gid = grp.getgrnam(grupo).gr_gid
+    except KeyError:
+        subprocess.run(["groupadd", "--system", grupo], check=True)
+        gid = grp.getgrnam(grupo).gr_gid
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    if not ruta.is_file() or len(ruta.read_text().strip()) < 32:
+        nueva = ruta.with_suffix(".nueva")
+        fd = os.open(nueva, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_hex(32) + "\n")
+        os.replace(nueva, ruta)
+    os.chown(ruta, 0, gid)
+    os.chmod(ruta, 0o640)
+    miembros = set(grp.getgrgid(gid).gr_mem)
+    for persona in (_personas() if personas is None else personas):
+        if persona not in miembros:
+            subprocess.run(["usermod", "-aG", grupo, persona], check=False)
+    return ruta
+
+
+def argumentos_servidor(modelo, conf=None, llave_=None):
+    """La orden de llama-server (sin el motor). Con llave (--api-key-file) y CORS solo para sí mismo: una página web no
+    puede usarla ni leer lo que contesta. Duerme tras DORMIR_S segundos sin pedidos (salvo DORMIR=no)."""
+    conf = leer_conf() if conf is None else conf
+    llave_ = pathlib.Path(llave_ or LLAVE)
+    if not llave_.is_file():
+        sys.exit(f"Falta la llave de la IA ({llave_}): sin ella no arranco (cualquier página web podría usarla).")
+    dormir = [] if conf.get("DORMIR", "").lower() in ("no", "0", "false") else ["--sleep-idle-seconds", str(DORMIR_S)]
+    acel = aceleracion(modelo)
+    # Asus 24/11: «para» no cortaba. llama-server solo mira si el pedido se canceló entre lote y lote, y cada lote era de
+    # 2.048 tokens: a ~20 por segundo, 100 s leyendo algo que ya nadie quería (y el pedido siguiente esperando). En el
+    # procesador, lotes de LOTE_CPU: corta en unos segundos y lee igual de rápido (medido en la máquina de pruebas:
+    # 158 frente a 160 tokens/s). Con tarjeta de video, los de siempre (ahí los lotes grandes sí ganan).
+    lotes = ["-b", str(LOTE_CPU), "-ub", str(LOTE_CPU)] if acel == ["--device", "none"] else []
+    return ["-m", modelo, "--host", "127.0.0.1", "--port", "8090", "-c", "8192", "--jinja",
+            "-t", str(hilos()), "-tb", str(hilos_lectura()), *acel, *lotes,
+            "--cache-reuse", "256", "-np", "1", "--slot-save-path", f"{LO_LEIDO}/", "--cache-ram", str(CACHE_RAM_MIB),
+            "--api-key-file", str(llave_), "--cors-origins", IA_URL, *dormir]
+
+
+# ---------- bajar una IA más lista (JC 17/11) ----------
+class Cancelada(Exception):
+    """La persona dijo «cancela la descarga» (el brazo para la unidad: llega SIGTERM)."""
+
+
+def _cancelar(*_):
+    raise Cancelada()
+
+
+LATIDO_S = 15   # cada cuánto se reescribe el estado aunque nada cambie (el núcleo da por muerta una a los 180 s)
+
+
+class Estado:
+    """Cómo va, en un JSON que lee el núcleo (se escribe entero y se cambia de golpe: nunca a medias)."""
+
+    def __init__(self, archivo, ruta=None):
+        self.ruta = pathlib.Path(ruta or equipo.ESTADO_MEJORA)
+        self.datos = {"archivo": archivo, "nivel": equipo.nivel_de(archivo) or "", "fase": "bajando", "hecho": 0,
+                      "total": equipo.DESCARGAS[archivo][2], "inicio": time.time()}
+        self._ultima = 0.0
+        self._cerrojo = threading.Lock()
+        self._parar = threading.Event()
+
+    def poner(self, forzar=True, **cambios):
+        with self._cerrojo:
+            self.datos.update(cambios, cuando=time.time())
+            if not forzar and time.monotonic() - self._ultima < 1.0:
+                return
+            self._ultima = time.monotonic()
+            try:
+                self.ruta.parent.mkdir(parents=True, exist_ok=True)
+                temporal = self.ruta.with_suffix(".nuevo")
+                temporal.write_text(json.dumps(self.datos, ensure_ascii=False))
+                temporal.chmod(0o644)
+                temporal.replace(self.ruta)
+            except OSError as e:
+                print(f"No pude apuntar cómo va: {e}", file=sys.stderr)
+
+    def latir(self, cada=LATIDO_S):
+        """Revisión 17/11: en las fases largas (la huella de 18 GB, reiniciar y probar la IA) no se escribía nada en
+        minutos y el núcleo la daba por muerta. Un hilo que reescribe el estado (con su hora) cada `cada` segundos
+        hasta parar()."""
+        def latido():
+            while not self._parar.wait(cada):
+                self.poner()
+        threading.Thread(target=latido, name="latido", daemon=True).start()
+
+    def parar(self):
+        self._parar.set()
+
+
+def descargar(url, parcial, tamano, estado, intentos=8, pausa=5.0):
+    """Baja url a `parcial`, siguiendo donde se quedó (Range) si se corta. True si llegó entera. Sin programas
+    aparte (el sistema no trae curl)."""
+    fallos = 0
+    while True:
+        hecho = parcial.stat().st_size if parcial.exists() else 0
+        if hecho >= tamano:
+            return hecho == tamano
+        antes, inicio = hecho, time.monotonic()
+        try:
+            pedido = urllib.request.Request(url, headers={"Range": f"bytes={hecho}-", "User-Agent": "markai"})
+            with urllib.request.urlopen(pedido, timeout=60) as r, open(parcial, "ab" if r.status == 206 else "wb") as f:
+                if r.status != 206:
+                    hecho = 0
+                while True:
+                    trozo = r.read(1 << 20)
+                    if not trozo:
+                        break
+                    f.write(trozo)
+                    hecho += len(trozo)
+                    velocidad = (hecho - antes) / max(0.001, time.monotonic() - inicio)
+                    estado.poner(forzar=False, fase="bajando", hecho=hecho, velocidad=int(velocidad),
+                                 falta_s=int((tamano - hecho) / velocidad) if velocidad > 0 else None)
+                    if hecho > tamano:
+                        break
+        except urllib.error.HTTPError as e:
+            if e.code == 416:   # ya estaba entera
+                continue
+            print(f"Corte en la descarga (código {e.code}); sigo.", file=sys.stderr)
+        except OSError as e:
+            print(f"Corte en la descarga ({type(e).__name__}); sigo.", file=sys.stderr)
+        ahora = parcial.stat().st_size if parcial.exists() else 0
+        fallos = 0 if ahora > antes else fallos + 1
+        if ahora > tamano:   # más de lo que debía: no es la buena
+            parcial.unlink()
+            return False
+        if fallos >= intentos:
+            return False
+        if ahora < tamano:
+            time.sleep(min(60.0, pausa * 2 ** max(0, fallos - 1)) if fallos else 0)
+
+
+def huella(ruta, latido=None):
+    h = hashlib.sha256()
+    with open(ruta, "rb") as f:
+        for trozo in iter(lambda: f.read(1 << 20), b""):
+            h.update(trozo)
+            if latido:
+                latido()
+    return h.hexdigest()
+
+
+def reiniciar_ia():
+    subprocess.run(["systemctl", "restart", SERVICIO], check=False, timeout=300)
+
+
+def probar(archivo, espera=900.0, url=IA_URL):
+    """La IA que acaba de arrancar contesta a una pregunta corta con una herramienta (como las de Markai) y es la
+    nueva. Hasta `espera` segundos: una IA de 18 GB tarda en leerse del disco."""
+    limite = time.monotonic() + espera
+    while time.monotonic() < limite:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url + "/v1/models", headers=cabeceras()),
+                                        timeout=10) as r:
+                ids = [m.get("id", "") for m in json.loads(r.read()).get("data", [])]
+            if not any(archivo in i for i in ids):
+                return False   # arrancó otra: el cambio no se hizo
+            break
+        except (OSError, ValueError):
+            time.sleep(3)
+    else:
+        return False
+    cuerpo = {"messages": [{"role": "user", "content": "Abre la calculadora."}], "max_tokens": 64,
+              "temperature": 0, "chat_template_kwargs": {"enable_thinking": False},
+              "tools": [{"type": "function", "function": {
+                  "name": "apps", "description": "Abrir una aplicación",
+                  "parameters": {"type": "object", "properties": {"accion": {"type": "string", "enum": ["abrir"]},
+                                                                  "nombre": {"type": "string"}},
+                                 "required": ["accion", "nombre"]}}}]}
+    try:
+        pedido = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(cuerpo).encode(),
+                                        headers=cabeceras({"Content-Type": "application/json"}))
+        with urllib.request.urlopen(pedido, timeout=max(30.0, limite - time.monotonic())) as r:
+            mensaje = (json.loads(r.read()).get("choices") or [{}])[0].get("message") or {}
+    except (OSError, ValueError):
+        return False
+    return bool((mensaje.get("content") or "").strip() or mensaje.get("tool_calls"))
+
+
+def apuntar_fallo(archivo, motivo, ruta=None):
+    """Lo que falla antes de empezar (una IA que no está en la lista) también se apunta: el núcleo lo dice al momento."""
+    ruta = pathlib.Path(ruta or equipo.ESTADO_MEJORA)
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        temporal = ruta.with_suffix(".nuevo")
+        temporal.write_text(json.dumps({"archivo": str(archivo)[:200], "nivel": "", "fase": "fallo", "motivo": motivo,
+                                        "inicio": time.time(), "cuando": time.time()}, ensure_ascii=False))
+        temporal.chmod(0o644)
+        temporal.replace(ruta)
+    except OSError as e:
+        print(f"No pude apuntar cómo va: {e}", file=sys.stderr)
+
+
+def mejorar(archivo, reiniciar=reiniciar_ia, prueba=probar, url_base=None, estado=None):
+    """Baja, comprueba, prueba y se queda con la IA `archivo`; o vuelve a la de antes. Devuelve la fase final."""
+    if archivo not in equipo.DESCARGAS or archivo not in equipo.ARCHIVOS:   # lista cerrada
+        apuntar_fallo(archivo, "desconocida")
+        sys.exit(f"No conozco la IA «{archivo}».")
+    estado = estado or Estado(archivo)
+    estado.latir()
+    try:
+        return _mejorar(archivo, reiniciar, prueba, url_base, estado)
+    finally:
+        estado.parar()
+
+
+def _mejorar(archivo, reiniciar, prueba, url_base, estado):
+    repo, version, tamano, firma = equipo.DESCARGAS[archivo]
+    carpeta = pathlib.Path(equipo.CARPETA_IA)
+    destino, parcial = carpeta / f"{archivo}.gguf", carpeta / f"{archivo}.parcial"
+    signal.signal(signal.SIGTERM, _cancelar)
+    nueva = False   # True mientras la bajada ahora está puesta pero sin probar: si algo pasa, se quita
+    puesta = False  # True mientras ia.conf apunta a ella sin probar: si algo pasa, vuelve la de antes
+    try:
+        if not destino.exists():
+            hecho = parcial.stat().st_size if parcial.exists() else 0
+            libre = shutil.disk_usage(carpeta).free
+            if libre < tamano - hecho + equipo.MARGEN_DISCO_GB * 1e9:
+                estado.poner(fase="sin_sitio", hace_falta=round((tamano + equipo.MARGEN_DISCO_GB * 1e9) / 1e9),
+                             libres=round((libre + hecho) / 1e9))
+                return "sin_sitio"
+            estado.poner(fase="bajando", hecho=hecho)
+            url = f"{url_base or URL_BASE}/{repo}/resolve/{version}/{archivo}.gguf"
+            if not descargar(url, parcial, tamano, estado):
+                estado.poner(fase="sin_red")   # lo bajado se queda: la próxima vez sigue donde iba
+                return "sin_red"
+            estado.poner(fase="comprobando", hecho=tamano, falta_s=0)
+            if huella(parcial, latido=lambda: estado.poner(forzar=False)) != firma:
+                parcial.unlink()
+                estado.poner(fase="mala")
+                return "mala"
+            parcial.chmod(0o644)
+            parcial.rename(destino)
+            nueva = True
+        estado.poner(fase="probando")
+        if not le_va(archivo):   # el equipo no la da (no le va): no se deja a medias
+            raise RuntimeError("el equipo no la elige")
+        puesta = True
+        elegir(forzar=archivo)
+        reiniciar()
+        if not prueba(archivo):
+            raise RuntimeError("no pasó la prueba")
+        nueva = puesta = False
+        apuntar_elegida(archivo)   # la eligió la persona: se queda aunque cambie lo que propone el equipo (JC 30/11)
+        # Bien: las versiones viejas de su mismo nivel ya no hacen falta (la de la ISO, de otro nivel, se queda siempre)
+        for vieja in equipo.VERSIONES.get(equipo.nivel_de(archivo), [])[1:]:
+            (carpeta / f"{vieja}.gguf").unlink(missing_ok=True)
+        estado.poner(fase="lista")
+        return "lista"
+    except Cancelada:
+        # Revisión 17/11: volver a la de antes reinicia la IA (hasta minutos); un segundo SIGTERM aquí la dejaba a
+        # medias. Lo que queda ya no se cancela (la unidad del brazo espera hasta TimeoutStopSec=360)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        parcial.unlink(missing_ok=True)
+        if nueva:
+            destino.unlink(missing_ok=True)
+        if nueva or puesta:
+            elegir()
+            reiniciar()
+        estado.poner(fase="cancelada")
+        return "cancelada"
+    except Exception as e:  # la prueba falló o algo raro: vuelve la de antes
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        print(f"La IA nueva no vale ({e}); vuelvo a la de antes.", file=sys.stderr)
+        if nueva:
+            destino.unlink(missing_ok=True)
+        if nueva or puesta:
+            elegir()
+            reiniciar()
+        estado.poner(fase="fallo")
+        return "fallo"
+
+
+def bajar(nivel):
+    versiones = equipo.VERSIONES.get(nivel.replace("_", " "))
+    if not versiones:  # lista cerrada: solo las de la tabla
+        apuntar_fallo(nivel, "desconocida")
+        sys.exit(f"No conozco la IA «{nivel}».")
+    return mejorar(versiones[0])
+
+
+if __name__ == "__main__":
+    orden = sys.argv[1:] or ["?"]
+    if orden[0] == "elegir":
+        elegir(contar=True)
+    elif orden[0] == "servir":
+        servir()
+    elif orden[0] == "llave":
+        llave()
+    elif orden[0] == "hilos":  # para comprobar: cuántos hilos usará la IA en este equipo
+        print(hilos())
+    elif orden[0] == "mejorar" and len(orden) == 2:
+        sys.exit(0 if mejorar(orden[1]) == "lista" else 1)
+    elif orden[0] == "bajar" and len(orden) >= 2:
+        sys.exit(0 if bajar(" ".join(orden[1:])) == "lista" else 1)
+    else:
+        sys.exit(__doc__)

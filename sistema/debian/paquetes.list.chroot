@@ -1,0 +1,72 @@
+# Markai OS sobre Debian 13: escritorio KDE Plasma (parecido a Windows: inicio, barra y clic derecho).
+kde-plasma-desktop
+sddm
+plasma-nm
+# Lanzadores a los lados de la esfera del dock (org.kde.plasma.quicklaunch)
+plasma-widgets-addons
+# La cartera de KDE se abre sola con la contraseña de entrar: sin ventanas que pidan activarla (JC, 29/10)
+libpam-kwallet5
+plasma-pa
+dolphin
+konsole
+kate
+ark
+gwenview
+okular
+kcalc
+firefox-esr
+firefox-esr-l10n-es-es
+# Instalador con nuestra marca (la marca se monta cuando JC la apruebe)
+calamares
+calamares-settings-debian
+# Sonido y voz del agente
+pipewire
+pipewire-pulse
+pipewire-audio
+wireplumber
+speech-dispatcher
+espeak-ng
+libnotify-bin
+python3
+python3-gi
+# v3 (01/11): fuera WebKit y GTK 4 (eran del panel, la pantalla y la bienvenida de v2). Para v3:
+# las llaves de IA en el llavero (secret-tool), el oído (OpenMP) y la cara (Qt 6 + capa de Plasma; ya vienen con
+# Plasma, pero así no se van al quitar las herramientas de compilar)
+libsecret-tools
+libgomp1
+libqt6quick6
+libqt6dbus6
+libqt6network6
+qml6-module-qtquick
+qml6-module-qtquick-window
+qml6-module-qtquick-shapes
+liblayershellqtinterface6
+libkf6windowsystem6
+# Sistema
+network-manager
+flatpak
+isenkram-cli
+# Saber si el arranque seguro está activo (el controlador de NVIDIA no cargaría)
+mokutil
+# Ver la tarjeta gráfica en el instalador
+pciutils
+sudo
+polkitd
+locales
+console-setup
+keyboard-configuration
+firmware-linux-free
+firmware-misc-nonfree
+librsvg2-bin
+# Arranque: van aparte, según el procesador (hacer-iso-debian.sh)
+# Lo básico listo sin internet (JC, 29/10: «en Ubuntu ni siquiera lee un disco NTFS»): discos de Windows, de
+# cámaras y memorias, y vídeo y música en cualquier formato
+ntfs-3g
+exfatprogs
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-bad
+gstreamer1.0-plugins-ugly
+gstreamer1.0-libav
+ffmpeg
+python3-yaml
+util-linux-extra

@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""actualizaciones · una vez por semana, si hay actualizaciones del sistema esperando, una tarjeta de Markai que lo dice
+(auditoría 22/11: sin Discover ni update-notifier, nada avisaba; «actualiza el sistema» solo servía si se le ocurría a la
+persona).
+
+Lo lanza markai-actualizaciones.timer (servicio de la sesión, una vez por semana; si el equipo estaba apagado, al
+entrar). Gasta muy poco: no baja nada (la lista de paquetes ya la refresca apt-daily cada día) y solo simula con
+«apt-get -s», sin permisos y sin cerrojo. Los parches de seguridad (Ubuntu y Firefox) ya se ponen solos
+(unattended-upgrades): esto avisa de lo demás y de cuando hace falta reiniciar.
+Habla por el núcleo como el resumen de la mañana (tarjeta en la barra); si el núcleo no contesta, un aviso del sistema.
+Como mucho un aviso cada 6 días. Errores: solo al registro, nunca a la persona.
+"""
+import json
+import os
+import pathlib
+import re
+import socket
+import subprocess
+import sys
+import time
+
+for _ruta in ("/usr/lib/markai/v3/nucleo", str(pathlib.Path(__file__).resolve().parent.parent / "nucleo")):
+    if os.path.isdir(_ruta):
+        sys.path.insert(0, _ruta)
+        break
+from idioma import frase  # noqa: E402
+
+ESTADO = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local" / "state")) / "markai" / \
+    "actualizaciones.json"
+REINICIO = pathlib.Path("/run/reboot-required")
+CADA = 6 * 24 * 3600   # el temporizador es semanal; con margen por si se adelanta un poco
+INST = re.compile(r"^Inst (\S+)", re.M)
+
+
+def pendientes(correr=subprocess.run):
+    """Cuántos paquetes cambiaría «actualiza el sistema» (lo mismo que simula el brazo: upgrade --with-new-pkgs).
+    None si no se pudo mirar."""
+    try:
+        r = correr(["apt-get", "-s", "-q", "-o", "Debug::NoLocking=true", "--with-new-pkgs", "upgrade"],
+                   capture_output=True, text=True, timeout=120, env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    return len(set(INST.findall(r.stdout)))
+
+
+def texto(cuantos, reiniciar):
+    if cuantos:
+        clave = "actualizaciones_una" if cuantos == 1 else "actualizaciones_varias"
+        t = frase(clave, n=cuantos)
+        return t + (" " + frase("actualizaciones_reiniciar_tambien") if reiniciar else "")
+    return frase("actualizaciones_reiniciar") if reiniciar else ""
+
+
+def toca(ahora=None, estado=None):
+    """¿Ya pasó una semana desde el último aviso?"""
+    try:
+        ultimo = float(json.loads((estado or ESTADO).read_text()).get("avisado", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        ultimo = 0.0
+    return (ahora or time.time()) - ultimo >= CADA
+
+
+def apuntar(ahora=None, estado=None):
+    estado = estado or ESTADO
+    try:
+        estado.parent.mkdir(parents=True, exist_ok=True)
+        estado.write_text(json.dumps({"avisado": ahora or time.time()}))
+    except OSError as e:
+        print(f"actualizaciones: no pude apuntar el aviso: {e}", file=sys.stderr)
+
+
+def anunciar(texto_):
+    from nucleo import ruta_socket
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10)
+        s.connect(ruta_socket())
+        # se presenta como el resumen: el núcleo ya acepta sus anuncios (una tarjeta y la barra se abre)
+        for msg in ({"tipo": "hola", "soy": "resumen"}, {"tipo": "anuncio", "texto": texto_, "abrir": True}):
+            s.sendall((json.dumps(msg, ensure_ascii=False) + "\n").encode())
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+def main(argv=()):
+    if not toca() and "--ya" not in argv:
+        return 0
+    cuantos = pendientes()
+    if cuantos is None:
+        print("actualizaciones: no pude simular apt-get", file=sys.stderr)
+        return 0
+    t = texto(cuantos, REINICIO.exists())
+    if "--ver" in argv:
+        print(t or "(nada que avisar)")
+        return 0
+    if not t:
+        return 0
+    if not anunciar(t):
+        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "Actualizaciones", t], check=False)
+    apuntar()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

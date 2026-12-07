@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Markai OS · primer saludo
+Exec=/usr/lib/markai/saludo
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

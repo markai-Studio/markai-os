@@ -1,0 +1,9 @@
+# Markai OS · configuración del instalador.
+# Todos los pasos siguen siendo de la persona (idioma, teclado, red, disco, su cuenta y contraseña);
+# al final se añade lo nuestro.
+version: 1
+interactive-sections:
+  - "*"
+late-commands:
+  - cp -a /cdrom/markai /target/opt/markai-instalacion
+  - curtin in-target --target=/target -- bash /opt/markai-instalacion/sistema/instalar-desde-iso.sh

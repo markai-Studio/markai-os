@@ -1,0 +1,32 @@
+# Markai OS v3 · el dictado sin internet: Canary-180M-Flash (NVIDIA) con sherpa-onnx, dentro del equipo (beta, 25/11).
+# Servicio de la sesión de cada persona (systemd --user). Lo arranca su socket con el primer pedido del oído; carga el
+# modelo una vez y se va solo tras 5 min sin pedidos (suelta la memoria). Ver v3/sistema/dictado_local.py.
+[Unit]
+Description=Markai OS · dictado sin internet
+PartOf=graphical-session.target
+Requires=markai-dictado-local.socket
+After=markai-dictado-local.socket
+# Amigo de JC 27/11: si falla varias veces seguidas (memoria apretada al cargar una IA grande), su puerta no se cierra
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -s -E /usr/lib/markai/v3/sistema/dictado_local.py servir
+# Por delante de la IA local, como el oído (la persona espera su frase)
+CPUWeight=1000
+# 2 hilos: el Asus tiene 2 núcleos y con más compite consigo mismo
+Environment=MARKAI_DICTADO_HILOS=2 OMP_NUM_THREADS=2 OMP_WAIT_POLICY=PASSIVE
+# Medido en el Asus (25/11, banco de voz): ~320 MB de pico con Canary cargado
+MemoryHigh=500M
+MemoryMax=700M
+# Encierro (lo mínimo): sin red, solo su socket local, así el audio no puede salir del equipo; sin privilegios nuevos
+# ni llamadas al sistema fuera de lo de un servicio normal. Ni audio ni texto en disco ni en el registro.
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+StandardOutput=null
+StandardError=journal

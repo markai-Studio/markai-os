@@ -1,0 +1,15 @@
+# Markai OS v3 · una vez por semana, por si la memoria de copias se queda siempre puesta (JC 24/11). Si el equipo estaba
+# apagado, al entrar (Persistent), con margen para no pisar el saludo, el resumen ni el aviso de actualizaciones.
+[Unit]
+Description=Markai OS · aviso semanal de la copia de seguridad
+PartOf=graphical-session.target
+
+[Timer]
+OnCalendar=Wed *-*-* 11:00:00
+Persistent=true
+RandomizedDelaySec=20min
+AccuracySec=10min
+Unit=markai-copias.service
+
+[Install]
+WantedBy=graphical-session.target

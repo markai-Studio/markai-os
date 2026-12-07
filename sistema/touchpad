@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""touchpad · deja el touchpad como en un Mac la primera vez que aparece (JC, 06/11: «gestos intuitivos como en Mac»).
+
+Plasma trae el touchpad «de fábrica» (tocar no hace clic, el desplazamiento al revés que en el móvil) y su ajuste
+es por aparato, no hay uno general. Al entrar se le pide a KWin, por su D-Bus, para cada touchpad nuevo:
+  tocar = clic · tocar con dos dedos = clic derecho · apretar la esquina de abajo a la derecha = clic derecho
+  (JC 02/12: viene de Windows; antes era «clic con dos dedos» y la esquina daba clic normal)
+  · desplazamiento natural (como el móvil) · no se mueve mientras escribes.
+KWin lo guarda en ~/.config/kcminputrc como si lo hubiera tocado la persona. Cada touchpad se arregla UNA vez
+(~/.config/markai-touchpad): si luego la persona lo cambia en Ajustes, se respeta.
+Los gestos de varios dedos ya los trae Plasma: 4 dedos arriba = todas las ventanas, 4 dedos a los lados = escritorio.
+
+Uso: touchpad [--aplicar]   (sin argumentos solo dice qué touchpads ve)
+"""
+import json
+import pathlib
+import subprocess
+import sys
+
+DESTINO, RAIZ, IFAZ = "org.kde.KWin", "/org/kde/KWin/InputDevice", "org.kde.KWin.InputDevice"
+COMO_MAC = {"tapToClick": True, "clickMethodAreas": True, "naturalScroll": True, "disableWhileTyping": True}
+HECHOS = pathlib.Path.home() / ".config" / "markai-touchpad"
+# JC 02/12: los touchpads ajustados antes con «clic con dos dedos» pasan una vez a la esquina (si siguen como los dejó
+# Markai; si la persona lo cambió, se respeta). Los ya pasados se apuntan aquí.
+ESQUINA = pathlib.Path.home() / ".config" / "markai-touchpad-esquina"
+
+
+def busctl(*args):
+    r = subprocess.run(["busctl", "--user", "--json=short", *args], capture_output=True, text=True, timeout=5)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip())
+    return json.loads(r.stdout)["data"] if r.stdout.strip() else None
+
+
+def leer(ruta, prop):
+    return busctl("get-property", DESTINO, ruta, IFAZ, prop)
+
+
+def touchpads():
+    for nombre in busctl("get-property", DESTINO, RAIZ, "org.kde.KWin.InputDeviceManager", "devicesSysNames"):
+        ruta = f"{RAIZ}/{nombre}"
+        try:
+            if leer(ruta, "touchpad"):
+                yield ruta, leer(ruta, "name")
+        except RuntimeError:
+            pass  # el aparato se fue mientras mirábamos
+
+
+def apuntar(ruta, nombres):
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text("\n".join(sorted(nombres)) + "\n")
+
+
+def pasar_a_esquina(ruta, nombre):
+    """Touchpad ajustado antes de la 2912f: si sigue con «clic con dos dedos» (lo que puso Markai), la esquina de abajo
+    a la derecha vuelve a ser el clic derecho. Tocar con dos dedos sigue siendo clic derecho.
+    Devuelve si quedó resuelto (hecho o nada que hacer); si KWin falla, False y se reintenta en la próxima entrada."""
+    try:
+        if leer(ruta, "clickMethodClickfinger") and leer(ruta, "supportsClickMethodAreas"):
+            busctl("set-property", DESTINO, ruta, IFAZ, "clickMethodAreas", "b", "true")
+            print(nombre, "→ clic derecho también en la esquina")
+        return True
+    except RuntimeError as e:
+        print(f"{nombre}: clickMethodAreas: {e}", file=sys.stderr)
+        return False
+
+
+def main():
+    aplicar = "--aplicar" in sys.argv
+    hechos = set(HECHOS.read_text().splitlines()) if HECHOS.exists() else set()
+    esquina = set(ESQUINA.read_text().splitlines()) if ESQUINA.exists() else set()
+    for ruta, nombre in touchpads():
+        if not aplicar:
+            print(nombre, "(ya ajustado)" if nombre in hechos else "")
+            continue
+        if nombre in hechos:
+            if nombre not in esquina and pasar_a_esquina(ruta, nombre):
+                esquina.add(nombre)
+                apuntar(ESQUINA, esquina)
+            continue
+        for prop, valor in COMO_MAC.items():
+            try:
+                # tocar = clic no tiene «supports…»: lo admite si reconoce algún toque (tapFingerCount)
+                if leer(ruta, "tapFingerCount" if prop == "tapToClick" else "supports" + prop[0].upper() + prop[1:]):
+                    busctl("set-property", DESTINO, ruta, IFAZ, prop, "b", "true" if valor else "false")
+            except RuntimeError as e:
+                print(f"{nombre}: {prop}: {e}", file=sys.stderr)
+        hechos.add(nombre)
+        esquina.add(nombre)
+        apuntar(HECHOS, hechos)
+        apuntar(ESQUINA, esquina)
+        print(nombre, "→ como en un Mac")
+
+
+if __name__ == "__main__":
+    main()

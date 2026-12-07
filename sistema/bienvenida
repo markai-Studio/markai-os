@@ -1,0 +1,249 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""bienvenida · la primera vez que una persona entra (kit 3.4; prueba E2): Markai se presenta hablando, pregunta cómo
+llamarla, explica cómo hablarle y qué hace con lo que oye, y se recoge en la esfera del dock. Un minuto; Esc la salta.
+
+La lanza `saludo`. Se dibuja con la piel `piel/bienvenida.html` (WebKitGTK); sin WebKit devuelve error y `saludo` usa
+la voz y el aviso de siempre. Para la voz: Espacio pulsado graba (pw-record) y Whisper lo pasa a texto, sin internet.
+"""
+import json
+import os
+import pathlib
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+try:
+    gi.require_version("WebKit", "6.0")
+    from gi.repository import WebKit  # noqa: E402
+except (ValueError, ImportError):
+    WebKit = None
+
+sys.path.insert(0, "/usr/lib/markai")
+from idioma import t  # noqa: E402
+
+PIEL = pathlib.Path(os.environ.get("MARKAI_PIEL", "/usr/lib/markai/piel"))
+OIDO = pathlib.Path("/usr/lib/markai/oido")
+DIRECCION = pathlib.Path("/var/lib/markai/direccion")
+CONFIG = pathlib.Path("/var/lib/markai/config.json")
+GRABACION = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir())) / "markai-bienvenida.wav"
+# «Me llamo Ana», «llámame Ana», «soy Ana»… → «Ana»
+DELANTE = re.compile(r"^\s*(me llamo|ll[aá]mame|mi nombre es|soy|puedes llamarme|dime)\s+", re.IGNORECASE)
+
+
+def nombre_del_instalador():
+    try:
+        return json.loads(CONFIG.read_text()).get("nombre", "").strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def guardar_nombre(nombre):
+    """Se lo dice al agente (la misma puerta que usa su ventana), que lo guarda en su configuración."""
+    try:
+        base, token = DIRECCION.read_text().strip().split("/?t=")
+        peticion = urllib.request.Request(base + "/api/config", method="POST", data=json.dumps({"nombre": nombre}).encode(),
+                                          headers={"X-Markai-Token": token, "Content-Type": "application/json"})
+        urllib.request.urlopen(peticion, timeout=10).close()
+    except (OSError, ValueError):
+        pass  # sin agente todavía: se queda el nombre del instalador
+
+
+def microfono():
+    """El micrófono de verdad (sin esto, pw-record graba lo que sale por el altavoz). Igual que en `escuchar`."""
+    try:
+        nodos = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=10).stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    for nodo in nodos:
+        props = nodo.get("info", {}).get("props", {}) or {}
+        if props.get("media.class") == "Audio/Source" and props.get("node.name"):
+            return props["node.name"]
+    return None
+
+
+def oir(wav):
+    """Audio → texto con el Whisper fiable de `escuchar`, sin pista (aquí se espera un nombre, no «Markai»)."""
+    hecho = subprocess.run([str(OIDO / "whisper-cli"), "-m", str(OIDO / "modelo.bin"), "-l", "es", "-nt", "-f", str(wav)],
+                           capture_output=True, text=True, check=False)
+    texto = " ".join(re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", hecho.stdout).split())
+    texto = DELANTE.sub("", texto).strip(" .,!¡?¿")
+    return texto[:1].upper() + texto[1:]
+
+
+def ligeros():
+    try:
+        return subprocess.run(["/usr/lib/markai/efectos"], capture_output=True, text=True, timeout=10).stdout.strip() == "ligeros"
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+
+
+class Bienvenida(Gtk.ApplicationWindow):
+    def __init__(self, app, ofertas):
+        super().__init__(application=app, title="Markai OS")
+        self.ofertas = ofertas
+        self.lista, self.pendientes = False, []
+        self.respuestas = []
+        self.hay_respuesta = threading.Event()
+        self.saltada = threading.Event()
+        self.voz = self.grabadora = None
+        self.web = WebKit.WebView()
+        self.web.set_background_color(Gdk.RGBA(red=0, green=0, blue=0, alpha=0))
+        contenido = self.web.get_user_content_manager()
+        contenido.register_script_message_handler("markai", None)
+        contenido.connect("script-message-received::markai", self.mensaje)
+        self.web.connect("load-changed", self.cargada)
+        self.web.load_uri((PIEL / "bienvenida.html").resolve().as_uri())
+        self.set_child(self.web)
+        self.fullscreen()
+        self.enviar({"lite": ligeros(), "textos": {"contestar": t("bienvenida_contestar"), "oyendo": t("bienvenida_oyendo"),
+                                                   "entendiendo": t("bienvenida_entendiendo"), "saltar": t("bienvenida_saltar")}})
+
+    # --- con la piel ---------------------------------------------------------------------------
+    def cargada(self, _web, evento):
+        if evento == WebKit.LoadEvent.FINISHED:
+            self.lista = True
+            for orden in self.pendientes:
+                self.enviar(orden)
+            self.web.grab_focus()
+            threading.Thread(target=self.guion, daemon=True).start()
+
+    def enviar(self, orden):
+        if not self.lista:
+            self.pendientes.append(orden)
+            return
+        self.web.evaluate_javascript(f"recibir({json.dumps(orden)})", -1, None, None, None, None, None)
+
+    def desde_hilo(self, orden):
+        GLib.idle_add(lambda: self.enviar(orden))  # None: una sola vez
+
+    def mensaje(self, _contenido, valor):
+        try:
+            datos = json.loads(valor.to_string())
+        except ValueError:
+            return
+        if datos.get("cerrada"):
+            self.close()
+        elif datos.get("saltar"):
+            self.saltar()
+        elif "respuesta" in datos:
+            self.respuestas.append(str(datos["respuesta"])[:40])
+            self.hay_respuesta.set()
+        elif datos.get("voz") == "empieza":
+            self.grabar()
+        elif datos.get("voz") == "acaba":
+            self.parar_y_entender()
+
+    # --- voz -----------------------------------------------------------------------------------
+    def grabar(self):
+        fuente = microfono()
+        if fuente:
+            self.grabadora = subprocess.Popen(["pw-record", "--target", fuente, "--rate", "16000", "--channels", "1",
+                                               str(GRABACION)])
+
+    def parar_y_entender(self):
+        grabadora, self.grabadora = self.grabadora, None
+
+        def entender():
+            texto = ""
+            if grabadora:
+                grabadora.send_signal(signal.SIGINT)
+                grabadora.wait(timeout=5)
+                texto = oir(GRABACION)
+                GRABACION.unlink(missing_ok=True)  # el audio no se guarda
+            self.desde_hilo({"oido": texto})
+
+        threading.Thread(target=entender, daemon=True).start()
+
+    def decir(self, grande, chico=""):
+        """Lo dice en voz alta mientras se escribe en la pantalla. Sin voz, deja tiempo para leerlo."""
+        if self.saltada.is_set():
+            return
+        self.desde_hilo({"habla": grande, "chico": chico})
+        inicio = time.time()
+        try:
+            self.voz = subprocess.Popen(["/usr/lib/markai/decir", f"{grande} {chico}".strip()],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.voz.wait(timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        self.voz = None
+        # Que dé tiempo a leerlo aunque la voz falle o vaya muy rápida (unas 3 palabras por segundo)
+        espera = len(f"{grande} {chico}".split()) / 3 - (time.time() - inicio)
+        self.saltada.wait(max(0.6, espera))
+        self.desde_hilo({"calla": True})
+
+    def preguntar(self, pregunta, chico, valor):
+        if self.saltada.is_set():
+            return ""
+        self.hay_respuesta.clear()
+        self.desde_hilo({"pregunta": pregunta, "chico": chico, "valor": valor})
+        threading.Thread(target=lambda: subprocess.run(["/usr/lib/markai/decir", pregunta], capture_output=True,
+                                                       timeout=60, check=False), daemon=True).start()
+        prueba = os.environ.get("MARKAI_PRUEBA_RESPUESTA")  # pruebas: contesta sola, como si se escribiera
+        if prueba:
+            time.sleep(4)
+            GLib.idle_add(lambda: self.web.evaluate_javascript(f"contestar({json.dumps(prueba)})", -1, None, None, None, None, None))
+        while not self.hay_respuesta.wait(0.3):
+            if self.saltada.is_set():
+                return ""
+        return self.respuestas[-1]
+
+    # --- la conversación -----------------------------------------------------------------------
+    def guion(self):
+        nombre = nombre_del_instalador()
+        self.decir(t("bienvenida_hola", nombre=nombre) if nombre else t("bienvenida_hola_sin_nombre"), t("bienvenida_minuto"))
+        llamar = self.preguntar(t("bienvenida_como"),
+                                t("bienvenida_como_chico", nombre=nombre) if nombre else t("bienvenida_como_chico_sin_nombre"),
+                                nombre)
+        if llamar and llamar != nombre:
+            guardar_nombre(llamar)
+        if llamar:
+            self.decir(t("bienvenida_encantada", nombre=llamar))
+        self.decir(t("bienvenida_llamar"), t("bienvenida_llamar_chico"))
+        self.decir(t("bienvenida_oido"), t("bienvenida_oido_chico"))
+        self.decir(t("bienvenida_permiso"), t("bienvenida_permiso_chico"))
+        for oferta in self.ofertas:
+            self.decir(oferta)
+        self.decir(t("bienvenida_fin"))
+        if not self.saltada.is_set():
+            self.desde_hilo({"fin": True})
+
+    def saltar(self):
+        self.saltada.set()
+        if self.voz:
+            self.voz.terminate()
+        self.enviar({"fin": True})
+
+
+def main():
+    if WebKit is None or not (PIEL / "bienvenida.html").is_file():
+        return 1
+    ofertas = [o for o in sys.argv[1:] if o.strip()]  # las de `saludo`: IA más lista, controlador NVIDIA
+    app = Gtk.Application(application_id="studio.markai.Bienvenida")
+
+    def arrancar(app):
+        fondo = Gtk.CssProvider()  # la ventana, transparente: al final se ve el escritorio detrás de la esfera
+        fondo.load_from_data(b"window.bienvenida { background: transparent; }")
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), fondo, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        ventana = Bienvenida(app, ofertas)
+        ventana.add_css_class("bienvenida")
+        ventana.present()
+
+    app.connect("activate", arrancar)
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

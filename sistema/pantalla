@@ -1,0 +1,239 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""pantalla · cuando le hablas, la pantalla entera es el agente (principio 1a).
+
+Toda la pantalla se vuelve agua alrededor de la esfera; lo demás queda detrás. Con WebKit se dibuja la piel
+`piel/agua.html` (la misma que diseña el equipo de marca). Sin WebKit, un velo con un círculo que respira.
+La maneja `escuchar` con líneas JSON por la entrada estándar, una por cambio:
+  {"estado": "escucho", "texto": "lo que va entendiendo"}   {"nivel": 0.4}
+  {"estado": "pienso", "texto": "lo que pidió"}             {"estado": "trabajo", "texto": "…", "progreso": 0.4}
+  {"estado": "hablo", "texto": "la respuesta"}              {"estado": "permiso", "texto": "…", "id": 3}
+  {"estado": "fin"}
+Y contesta por la salida estándar: {"lista": true, "botones": true|false} al abrir, {"decision": true|false, "id": 3}
+cuando la persona toca un botón (el ✅ siempre es con la mano, nunca por voz), {"fondo": true} o {"cerrar": true}.
+
+Piel: /usr/lib/markai/piel/ (agua.html; sin WebKit, pantalla.css y pantalla.json con {"color", "titulos"}).
+"""
+import base64
+import json
+import math
+import os
+import pathlib
+import sys
+import time
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gsk", "4.0")
+gi.require_version("Graphene", "1.0")
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk  # noqa: E402
+
+try:
+    gi.require_version("WebKit", "6.0")
+    from gi.repository import WebKit  # noqa: E402
+except (ValueError, ImportError):
+    WebKit = None
+
+PIEL = pathlib.Path(os.environ.get("MARKAI_PIEL", "/usr/lib/markai/piel"))
+try:
+    AJUSTES = json.loads((PIEL / "pantalla.json").read_text())
+except (OSError, ValueError):
+    AJUSTES = {}
+_color = AJUSTES.get("color", "#2F7BFF").lstrip("#")
+AZUL = tuple(int(_color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+TITULOS = {"escucho": "Te escucho…", "pienso": "Pensando…", "hablo": "", **AJUSTES.get("titulos", {})}
+CSS = b"""
+window.markai { background: rgba(0, 0, 0, 0.78); }
+window.agua { background: transparent; }
+.titulo { color: rgba(255, 255, 255, 0.62); font-size: 22px; letter-spacing: 1px; }
+.texto { color: #ffffff; font-size: 34px; font-weight: 500; }
+"""
+
+
+class Circulo(Gtk.Widget):
+    """El círculo azul que respira. Se dibuja con GTK directamente (sin cairo, que no viene de serie)."""
+
+    def __init__(self, cara):
+        super().__init__(halign=Gtk.Align.CENTER)
+        self.cara = cara
+        self.set_size_request(320, 320)
+
+    def do_snapshot(self, dibujo):
+        ancho, alto = self.get_width(), self.get_height()
+        for radio, opacidad in self.cara.circulos(ancho, alto):
+            caja = Graphene.Rect().init(ancho / 2 - radio, alto / 2 - radio, 2 * radio, 2 * radio)
+            redondo = Gsk.RoundedRect()
+            redondo.init_from_rect(caja, radio)
+            dibujo.push_rounded_clip(redondo)
+            dibujo.append_color(Gdk.RGBA(red=AZUL[0], green=AZUL[1], blue=AZUL[2], alpha=opacidad), caja)
+            dibujo.pop()
+
+
+class Cara(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Markai OS")
+        self.add_css_class("markai")
+        self.estado, self.nivel, self.suave, self.inicio = "escucho", 0.0, 0.0, time.monotonic()
+        caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=28, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+        self.circulo = Circulo(self)
+        self.titulo = Gtk.Label(label=TITULOS["escucho"], css_classes=["titulo"])
+        self.texto = Gtk.Label(css_classes=["texto"], wrap=True, max_width_chars=48, justify=Gtk.Justification.CENTER)
+        for w in (self.circulo, self.titulo, self.texto):
+            caja.append(w)
+        self.set_child(caja)
+        teclas = Gtk.EventControllerKey()
+        teclas.connect("key-pressed", lambda *a: a[1] == Gdk.KEY_Escape and self.close())
+        self.add_controller(teclas)
+        clic = Gtk.GestureClick()
+        clic.connect("released", lambda *a: self.close())
+        self.add_controller(clic)
+        self.add_tick_callback(self.latir)
+        self.fullscreen()
+        if os.environ.get("MARKAI_FOTO"):  # pruebas: guarda cómo se ve (GNOME no deja hacer capturas desde fuera)
+            GLib.timeout_add(1500, self.foto, os.environ["MARKAI_FOTO"])
+
+    def foto(self, ruta):
+        ancho, alto = self.get_width(), self.get_height()
+        dibujo = Gtk.Snapshot()
+        Gtk.WidgetPaintable.new(self).snapshot(dibujo, ancho, alto)
+        self.get_renderer().render_texture(dibujo.to_node(), None).save_to_png(ruta)
+        return GLib.SOURCE_REMOVE
+
+    def latir(self, *_):
+        # El círculo va hacia el volumen poco a poco: se mueve como una respiración, no a saltos.
+        self.suave += (self.nivel - self.suave) * 0.25
+        self.nivel *= 0.92
+        self.circulo.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def circulos(self, ancho, alto):
+        """Los círculos de este instante: (radio, opacidad), del halo más grande al centro."""
+        t = time.monotonic() - self.inicio
+        if self.estado == "escucho":
+            fuerza = 0.25 + 0.75 * min(1.0, self.suave * 3)
+        elif self.estado == "pienso":
+            fuerza = 0.3 + 0.15 * math.sin(t * 3)
+        else:  # hablo
+            fuerza = 0.45 + 0.25 * abs(math.sin(t * 7)) * abs(math.sin(t * 2.3))
+        base = min(ancho, alto) * 0.22
+        halos = [(base * (1 + 0.28 * i * fuerza), 0.10 * fuerza) for i in range(3, 0, -1)]
+        return halos + [(base * (0.9 + 0.15 * fuerza), 1.0)]
+
+    def recibir(self, linea):
+        try:
+            orden = json.loads(linea)
+        except ValueError:
+            return
+        if "nivel" in orden:
+            self.nivel = max(self.nivel, float(orden["nivel"]))
+        if orden.get("estado") == "fin":
+            return self.close()
+        if "estado" in orden:
+            self.estado = orden["estado"]
+            self.titulo.set_label(TITULOS.get(self.estado, ""))
+            self.titulo.set_visible(bool(self.titulo.get_label()))
+        if "texto" in orden:
+            self.texto.set_label(orden["texto"])
+
+
+def decir_fuera(datos):
+    print(json.dumps(datos), flush=True)
+
+
+class CaraAgua(Gtk.ApplicationWindow):
+    """La piel web (agua.html) a pantalla completa y transparente."""
+
+    def __init__(self, app):
+        super().__init__(application=app, title="markai")
+        self.add_css_class("agua")
+        self.lista, self.pendientes = False, []
+        self.web = WebKit.WebView()
+        self.web.set_background_color(Gdk.RGBA(red=0, green=0, blue=0, alpha=0))
+        contenido = self.web.get_user_content_manager()
+        contenido.register_script_message_handler("markai", None)
+        contenido.connect("script-message-received::markai", self.mensaje)
+        self.web.connect("load-changed", self.cargada)
+        self.web.load_uri((PIEL / "agua.html").resolve().as_uri())
+        self.set_child(self.web)
+        self.fullscreen()
+        if os.environ.get("MARKAI_FOTO"):  # pruebas: guarda cómo se ve (GNOME no deja hacer capturas desde fuera)
+            GLib.timeout_add(int(os.environ.get("MARKAI_FOTO_MS", "2500")), self.foto, os.environ["MARKAI_FOTO"])
+
+    def foto(self, ruta):
+        self.ruta_foto = ruta
+        self.web.evaluate_javascript("foto()", -1, None, None, None, None, None)
+        return GLib.SOURCE_REMOVE
+
+    def cargada(self, _web, evento):
+        if evento == WebKit.LoadEvent.FINISHED:
+            self.lista = True
+            for orden in self.pendientes:
+                self.enviar(orden)
+
+    def enviar(self, orden):
+        self.web.evaluate_javascript(f"recibir({json.dumps(orden)})", -1, None, None, None, None, None)
+
+    def mensaje(self, _contenido, valor):
+        try:
+            datos = json.loads(valor.to_string())
+        except ValueError:
+            return
+        if datos.get("cerrada"):
+            return self.close()
+        if "foto" in datos:  # pruebas: el agua tal cual la dibuja la tarjeta gráfica
+            pathlib.Path(self.ruta_foto).write_bytes(base64.b64decode(datos["foto"].split(",", 1)[1]))
+            print(f"foto guardada (detalle 1/{datos.get('escala')})", file=sys.stderr, flush=True)
+            return
+        decir_fuera(datos)
+        if datos.get("cerrar"):
+            self.close()
+
+    def recibir(self, linea):
+        try:
+            orden = json.loads(linea)
+        except ValueError:
+            return
+        if self.lista:
+            self.enviar(orden)
+        else:
+            self.pendientes.append(orden)
+
+
+def main():
+    app = Gtk.Application(application_id="studio.markai.Pantalla")
+
+    def arrancar(app):
+        for prioridad, origen in ((0, CSS), (1, PIEL / "pantalla.css")):
+            provider = Gtk.CssProvider()
+            if isinstance(origen, bytes):
+                provider.load_from_data(origen)
+            elif origen.is_file():
+                provider.load_from_path(str(origen))
+            else:
+                continue
+            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + prioridad)
+        agua = WebKit is not None and (PIEL / "agua.html").is_file()
+        cara = CaraAgua(app) if agua else Cara(app)
+        cara.present()
+        decir_fuera({"lista": True, "botones": agua})
+
+        def leer(canal, _cond):
+            linea = canal.readline()
+            if not linea:  # quien la abrió se ha ido
+                cara.close()
+                return GLib.SOURCE_REMOVE
+            cara.recibir(linea)
+            return GLib.SOURCE_CONTINUE
+
+        canal = GLib.IOChannel.unix_new(sys.stdin.fileno())
+        GLib.io_add_watch(canal, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, leer)
+
+    app.connect("activate", arrancar)
+    app.run([])
+
+
+if __name__ == "__main__":
+    main()

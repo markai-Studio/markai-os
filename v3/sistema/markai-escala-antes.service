@@ -1,0 +1,14 @@
+# Markai OS v3 · antes de que arranque KWin, apunta qué pantallas tenía ya guardadas (escala --foto). Así una pantalla
+# que la persona configuró a mitad de una sesión no se trata como nueva al entrar la vez siguiente (revisión 20/11).
+# Milisegundos, sin pantalla. Si no corre, markai-escala hace como antes.
+[Unit]
+Description=Markai OS · pantallas que KWin ya conoce
+Before=plasma-kwin_wayland.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/markai/v3/sistema/escala --foto
+TimeoutStartSec=10
+
+[Install]
+WantedBy=plasma-kwin_wayland.service

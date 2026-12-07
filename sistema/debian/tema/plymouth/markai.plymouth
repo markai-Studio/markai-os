@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Markai OS
+Description=Un punto de luz se abre en la esfera de Markai mientras el sistema arranca
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/markai
+ScriptFile=/usr/share/plymouth/themes/markai/markai.script

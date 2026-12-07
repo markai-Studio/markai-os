@@ -1,0 +1,57 @@
+{
+  "buscar": {
+    "aciertos": "3/3",
+    "segundos": 6.4,
+    "detalle": [
+      {
+        "pregunta": "¿Cuánto se paga de alquiler al mes y qué día?",
+        "respuesta": "Se pagan 1.250 euros de alquiler al mes, entregando el dinero el día 5. (Archivo: contrato_local.txt)",
+        "ok": true
+      },
+      {
+        "pregunta": "¿Cuándo vence el seguro del negocio?",
+        "respuesta": "El seguro del negocio vence el 15 de enero de 2027, según el archivo **seguro.txt**.",
+        "ok": true
+      },
+      {
+        "pregunta": "¿Quién hará el turno de los sábados?",
+        "respuesta": "Lucía hará el turno de los sábados, según el archivo **reunion_equipo.txt**.",
+        "ok": true
+      }
+    ]
+  },
+  "resumir": {
+    "aciertos": "8/8",
+    "faltan": [],
+    "segundos": 8.2,
+    "respuesta": "Aquí tienes el resumen en 5 puntos cortos:\n\n*   **Ventas y personal:** El tercer trimestre cerró con **48.000 euros** (un **9%** más que el año anterior), impulsado por la terraza, mientras se contrata a Lucía a media jornada.\n*   **Gastos energéticos:** La factura de luz ha subido drásticamente; Pablo debe solicitar tres presupuestos para cambiar a tarifa horaria antes del **15 de noviembre**.\n*   **Renovación cafetera:** Se acuerda comprar la nueva cafetera en diciembre con un tope de **3.000 euros**, aprovechando el periodo fiscal para amortizarla en cuatro años.\n*   **Desarrollo web:** El botón de reservas se posterga hasta enero por falta de presupuesto, aunque Ana mantiene su solicitud pendiente.\n*   **Próxima reunión:** Se fija la siguiente cita para el **19 de enero de 2027**."
+  },
+  "ordenar": {
+    "aciertos": "8/12",
+    "segundos": 7.7,
+    "respuesta": {
+      "factura_luz_septiembre.pdf": "Facturas",
+      "IMG_2041.jpg": "Fotos",
+      "contrato_alquiler_local.pdf": "Contratos",
+      "factura_tostadero_luna_oct.pdf": "Facturas",
+      "foto_terraza_verano.png": "Fotos",
+      "poliza_seguro_faro.pdf": "Facturas",
+      "carta_cafe_2026.docx": "Carta",
+      "menu_navidad_borrador.docx": "menú",
+      "IMG_2042.jpg": "Fotos",
+      "factura_electrica_norte_ago.pdf": "Facturas",
+      "contrato_lucia_media_jornada.pdf": "Contratos",
+      "precios_bebidas.xlsx": "Facturas"
+    }
+  },
+  "agenda": {
+    "aciertos": "3/4",
+    "segundos": 6.0,
+    "respuesta": "```json\n{\"citas\": [{\"fecha\": \"2026-10-27\", \"hora\": \"10:00\", \"que\": \"Firma trimestre con Jorge\"}, {\"fecha\": \"2026-10-29\", \"hora\": \"17:00\", \"que\": \"Llegada pedido Tostadero Luna\"}, {\"fecha\": \"2026-10-30\", \"hora\": \"09:00\", \"que\": \"Abertura Pablo (recordatorio)\"}, {\"fecha\": \"2026-11-03\", \"hora\": \"18:30\", \"que\": \"Cita dentista\"}]}\n```"
+  },
+  "correo": {
+    "aciertos": "revisar a mano",
+    "segundos": 4.2,
+    "respuesta": "Hola Sergio,\n\n¡Gracias por tu mensaje! Sí, es totalmente posible reservar el local para tu cumpleaños de 25 personas. Los sábados de noviembre por la tarde tienen hueco; te propongo el **14 o el 21**.\n\nNo puedo darte un precio aún, pero te lo enviaré en cuanto confirmes la fecha y nos compartas el menú que tienes pensado.\n\nQuedo a la espera de tu respuesta para confirmar.\n\nUn saludo,  \nAna"
+  }
+}

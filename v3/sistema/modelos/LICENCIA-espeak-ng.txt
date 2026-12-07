@@ -1,0 +1,25 @@
+espeak-ng-data · lo que usa la voz sin internet de Markai OS para pasar el texto a sonidos (v3/sistema/voz_local.py)
+
+Programa y datos: eSpeak NG, https://github.com/espeak-ng/espeak-ng — GNU General Public License, versión 3 o
+  posterior (GPL-3.0-or-later). © Reece H. Dunn, Jonathan Duddington y colaboradores de eSpeak / eSpeak NG.
+  Texto completo de la licencia: /usr/share/common-licenses/GPL-3 (en Ubuntu) o https://www.gnu.org/licenses/gpl-3.0.html
+
+Qué va: solo los datos ya compilados que usa el español de Latinoamérica (es-419), sin cambios:
+    phontab       55 796 B  sha256 886f3fa402cb0ba73d483aa8ad000af47a6b7cc06293c75a97913fba68a530f6
+    phonindex     39 074 B  sha256 3ca7b8fa3b42624e4b0f152707e7a39245fce569aa99ea47c055d9e622fcf0c4
+    phondata     550 424 B  sha256 4e0288957874029a8c3c9f41a8f517ad4bf18127046decbdd4b9d1d6807ce3a3
+    intonations    2 040 B  sha256 3f8af65fd3eda9759a10f021d61361c120871f463515229c925995c7f90918cc
+    es_dict       49 252 B  sha256 3fa93e251eab80838a2d6207ee58c9c847270a65fe3fae98850e0185b5a2186c
+    lang/roa/es-419  167 B  sha256 ff0f84457ac40e3bcf61d6de58028312be74e0e6cbc3b742f31b3ce729c2aa0c
+  Fuente fija (la voz rápida, davefx): los datos de espeak-ng que publica sherpa-onnx para sus voces,
+    https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2
+    7 252 012 B, sha256 4135ccf82e1f40613491c0874d4945ae9e9c7840933d8e25a6f9e003d9ebf533
+  La voz natural (Kokoro) trae los mismos archivos, byte a byte, dentro de su archivo (LICENCIA-kokoro.txt).
+  En el equipo: /usr/lib/markai/voz/piper/espeak-ng-data y /usr/lib/markai/voz/kokoro/espeak-ng-data.
+
+El código de eSpeak NG que los lee va dentro de la librería de sherpa-onnx (libsherpa-onnx-c-api.so, a través de
+  piper-phonemize); su código fuente: https://github.com/k2-fsa/sherpa-onnx (v1.13.8) y
+  https://github.com/espeak-ng/espeak-ng. Las fuentes de estos datos (dictionary_source/es_*, phsource/) están en el
+  repositorio de eSpeak NG.
+
+Markai OS también es GPL-3.0-or-later: se distribuye con las mismas libertades.

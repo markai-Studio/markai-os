@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 60-markai-procesador · generador de entorno de systemd --user (va a /usr/lib/systemd/user-environment-generators/).
+# El oído (whisper) va compilado en varias versiones, una por familia de procesador; aquí se elige la más rápida que
+# este equipo puede usar. La de reserva (liboido-whisper.so, la que usa el oído si nadie dice nada) vale para todos.
+D=/usr/lib/markai/v3/voz
+f=$(grep -m1 -E '^(flags|Features)' /proc/cpuinfo 2>/dev/null)
+elegir() { [ -f "$D/liboido-whisper-$1.so" ] && echo "MARKAI_OIDO_LIB=$D/liboido-whisper-$1.so" && exit 0; }
+case " $f " in *" avx2 "*) case " $f " in *" fma "*) elegir avx2 ;; esac ;; esac
+case " $f " in *" avx "*) elegir avx ;; esac
+case " $f " in *" asimddp "*) elegir dotprod ;; esac
+exit 0

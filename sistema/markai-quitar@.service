@@ -1,0 +1,8 @@
+# Va a /etc/systemd/system/. Lo arranca el agente (usuario markai) tras el ✅: quitar una app oficial.
+# Corre fuera del encierro del agente, y markai-apps vuelve a comprobar el nombre.
+[Unit]
+Description=Markai OS · quitar %I
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/markai/markai-apps quitar %I

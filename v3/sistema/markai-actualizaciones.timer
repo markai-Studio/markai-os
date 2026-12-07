@@ -1,0 +1,14 @@
+# Markai OS v3 · el aviso de actualizaciones, una vez por semana (lunes por la mañana). Si el equipo estaba apagado,
+# al entrar (Persistent), con un rato de margen para no pisar el saludo ni el resumen de la mañana.
+[Unit]
+Description=Markai OS · aviso semanal de actualizaciones
+PartOf=graphical-session.target
+
+[Timer]
+OnCalendar=Mon *-*-* 10:00:00
+Persistent=true
+RandomizedDelaySec=20min
+AccuracySec=10min
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Markai Studio"
+            }
+        ],
+        "Description": "El vidrio claro de Markai: barra, menús, avisos y OSD de cristal blanco esmerilado con desenfoque",
+        "EnabledByDefault": true,
+        "Id": "markai-claro",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Markai claro",
+        "Version": "1.0",
+        "Website": "https://markaistudio.com"
+    },
+    "X-Plasma-API": "5.0"
+}

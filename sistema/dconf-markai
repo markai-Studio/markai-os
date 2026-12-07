@@ -1,0 +1,8 @@
+# Va a /etc/dconf/db/local.d/00-markai. Atajo Ctrl+Alt+Espacio → hablar con Markai OS.
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/markai/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/markai]
+name='Hablar con Markai OS'
+command='/usr/lib/markai/escuchar'
+binding='<Control><Alt>space'

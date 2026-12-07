@@ -1,0 +1,9 @@
+{"policies": {"OverrideFirstRunPage": "", "OverridePostUpdatePage": "", "DontCheckDefaultBrowser": true,
+  "DisableTelemetry": true, "DisableFirefoxStudies": true, "NoDefaultBookmarks": true, "DisablePocket": true,
+  "FirefoxHome": {"SponsoredTopSites": false, "Pocket": false, "SponsoredPocket": false, "Highlights": false},
+  "UserMessaging": {"WhatsNew": false, "ExtensionRecommendations": false, "FeatureRecommendations": false,
+                    "UrlbarInterventions": false, "SkipOnboarding": true, "MoreFromMozilla": false},
+  "SkipTermsOfUse": true,
+  "Permissions": {"Autoplay": {"Allow": ["https://www.youtube.com", "https://music.youtube.com"]}},
+  "Preferences": {"datareporting.policy.firstRunURL": {"Value": "", "Status": "locked"},
+                  "browser.translations.automaticallyPopup": {"Value": false, "Status": "default"}}}}

@@ -1,0 +1,1151 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""oido · el dictado de Markai OS: pulsas el micro de la barra, hablas, y lo dicho llega al agente como un pedido.
+
+Rumbo v1 (JC, 04/11 y 06/11): dictado; el oído siempre atento solo para la palabra «Markai», encendida de fábrica (JC 27/11) y
+local (ver abajo). Pasa a texto con Groq (Whisper large v3 turbo: muy bueno en español y Groq no guarda lo que se le
+manda); si la persona solo tiene Gemini, con Gemini (que sí aprende de lo que se le manda: lo avisa el núcleo al usarlo).
+
+Dictado sin internet (beta, 25/11): si el equipo tiene Canary (dictado_local.py, servicio sin red), se dicta PRIMERO en
+el equipo, haya internet o no: con la voz de JC acierta igual de bien (2,8 % de palabras mal, 1,5 s por frase en el
+Asus) y la voz no sale de casa. La nube queda de respaldo, sin que se note: si el del equipo falla, no entiende nada o
+tarda más de lo normal (lento_local), y solo si hay internet. Sin red no se intenta la nube (antes se esperaba su
+error). Sin Canary y sin llaves de la nube, el oído no se presenta y la barra no enseña el micro.
+Revisión 25/11 (privacidad): con el ajuste de la persona «dictado solo en el equipo» ("dictado_solo_equipo": true en
+su ajustes.json, donde el núcleo guarda «palabra»), la voz nunca va a la nube. Y cuando una frase sí la pasó a texto la
+nube, el «pedido» y el «oido.parcial» lo dicen ("por_nube": true) para que la barra pueda marcarlo.
+
+El audio vive en la memoria de la sesión (XDG_RUNTIME_DIR) solo mientras se graba y se manda; después se borra.
+Para de grabar: al volver a pulsar el micro, tras ~1 s de silencio después de hablar, o a los 15 s; si no se
+habla, a los 8 s (o a los que diga «espera»: la esfera pide ~4,5 y se apaga sin decir nada). El umbral de
+voz se ajusta al ruido de la sala (Asus 10/11: con un umbral fijo el ruido del portátil contaba como voz y grababa
+los 30 s enteros: el «hola» tardaba medio minuto).
+
+Habla con el núcleo como los demás clientes (v3/CONTRATO.md): «hola» como «oido»; recibe «escucha» (empieza/para);
+manda «oido.despierto», «voz.nivel» (para la barrita), «oido.procesando» (calló: se pasa a texto), «oido.parcial»
+(lo entendido, para verlo en la barra), «oido.nada» y el «pedido» final («por_nube»: si esa frase fue a la nube).
+
+La palabra «Markai» (JC 20/11; encendida de fábrica desde el 27/11, salvo que la persona la apague): si el núcleo manda {"tipo": "palabra", "activa": true}, el oído
+deja un micrófono abierto y mira cada trozo con palabra.py, todo en la memoria y dentro del equipo (nada se guarda ni
+sale). Al oír «Markai» manda «oido.palabra»; el núcleo decide (pantalla bloqueada, ya escuchando…) y, si vale, pide
+«escucha» con "por": "palabra": el dictado sigue con ese mismo micrófono, sin perder lo dicho tras «Markai», y el
+pedido sale con "origen": "palabra" (pudo ser la tele: los frenos piden el «sí» para lo grave; lo ligero, directo). Mientras
+Markai habla («voz.hablando») no se escucha la palabra: no se despierta con su propia voz. Sin palabra.py, sus modelos u
+onnxruntime, el dictado sigue igual: el saludo dice "palabra": false (o llega «oido.sin_palabra») y no se ofrece.
+"""
+import asyncio
+import base64
+import json
+import logging
+import math
+import os
+import pathlib
+import re
+import struct
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+import uuid
+
+sys.path.insert(0, "/usr/lib/markai/v3/nucleo")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "nucleo"))  # desde el repositorio
+import puente  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from vad import Vad  # noqa: E402
+try:   # revisión 20/11: la imagen no traía palabra.py y el dictado entero no arrancaba; sin ella, solo falta la palabra
+    import palabra as palabra_mod  # noqa: E402
+except Exception:   # noqa: BLE001
+    palabra_mod = None
+from nucleo import ruta_socket  # noqa: E402
+try:   # el dictado sin internet (25/11); sin él, todo como antes (la nube)
+    import dictado_local  # noqa: E402
+except Exception:   # noqa: BLE001
+    dictado_local = None
+
+registro = logging.getLogger("markai.oido")
+# Revisión de seguridad 28/11 (H1): las grabaciones, en una carpeta nueva y solo suya (0700, nombre al azar) dentro de
+# la memoria de la sesión; los programas, por su ruta absoluta del sistema (un PATH cambiado no pone un pw-record falso)
+_BASE = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+try:
+    import tempfile
+    CARPETA = pathlib.Path(tempfile.mkdtemp(prefix="markai-oido-", dir=_BASE))
+except OSError:
+    CARPETA = pathlib.Path(_BASE)
+PW_RECORD = "/usr/bin/pw-record"
+WPCTL = "/usr/bin/wpctl"
+TASA = 16000
+INICIO = time.monotonic()
+MAXIMO = 15.0          # segundos de grabación como mucho
+SILENCIO = 1.0         # silencio tras hablar que da la frase por acabada
+SILENCIO_VAD = 0.8     # con el detector de voz basta menos: el ruido ya no cuenta como voz
+# JC 30/11 (dictó una carta larga y el oído la cortó a media frase): quien lleva un rato hablando está dictando algo
+# largo (una carta, un documento) y hace pausas para pensar. Pasados LARGO_DESDE s de voz (o si el núcleo avisa
+# "largo": true, como mientras dicta un documento), el silencio que cierra la frase sube a SILENCIO_LARGO y el tope a
+# MAXIMO_LARGO (el dictado del equipo acepta 30 s por frase). Las órdenes cortas siguen cerrando igual de rápido
+LARGO_DESDE = 4.0
+SILENCIO_LARGO = 1.8
+MAXIMO_LARGO = 30.0
+VOZ_SI, VOZ_SIGUE = 0.5, 0.35   # probabilidad de voz para «empezó a hablar» y para «sigue hablando»
+UMBRAL_MIN, UMBRAL_MAX = 60, 2500  # RMS (16 bits): la voz es ~3 veces el ruido de fondo; mínimo bajo: el micro del Asus
+#   da poca señal (11/11: con 300 su voz no contaba y la escucha solo se cortaba a los 8 s)
+TROZO = 0.15           # segundos entre miradas al nivel
+SIN_VOZ = 8.0          # sin voz en este tiempo, se deja; la esfera (JC 20/11) pide menos con «espera» (2–8 s)
+SIN_VOZ_PALABRA = 3.0  # tras «Markai», menos: si fue en falso (la tele), se duerme pronto y sale poco audio
+SIN_VOZ_CONVERSACION = 10.0   # JC 30/11, modo conversación: 7 s cada vuelta, 10 si Markai acabó preguntando
+# Nombres que suelen salir (JC 20/11: «entiende mal si no me acerco y vocalizo»), escritos como se escriben; nunca
+# órdenes de ejemplo (Whisper las repetía en el silencio). Más el nombre de la persona y los de sus contactos (de su
+# ficha): «envíala a Alejandra Paz» salía con el apellido mal. Solo a Groq, que no guarda lo que se le manda.
+PISTA = ("Markai, Markai OS, YouTube, WhatsApp, Gmail, Google, Gemini, Groq, Claude, Firefox, Konsole, LibreOffice, "
+         "Spotify, Netflix, PDF, wifi, Bluetooth.")
+MODELOS_GROQ = ("whisper-large-v3", "whisper-large-v3-turbo")   # el grande se equivoca menos con voz lejana; si no
+#   está o se acabó su cupo, el turbo
+VOZ_RMS = 0.1 * 32767   # la voz se deja a −20 dBFS, contando solo los trozos con voz
+GANANCIA_MAX = 16.0     # +24 dB como mucho: el micro del Asus, lejos, da la voz a −40/−48 dBFS
+LIMITE = 0.8 * 32767    # por encima, se dobla suave (tanh) en vez de recortar: un golpe no estropea la frase
+# Asus 20/11 (registro de JC): la voz llegaba a −1/−5 dBFS (21 frases), o sea el micro al máximo y con refuerzo: la
+# voz sale rasgada y el dictado se equivoca («hay que vocalizar muy bien, en un cuarto sin ruido»). Eso no se arregla
+# después: si una frase llega saturada, se baja el volumen del micrófono (el de la persona, sin permisos) para la
+# siguiente. Revisión 20/11: es el micrófono de todo el equipo (también el de una videollamada): pasos suaves (×0,8),
+# nunca por debajo del 45 %, y si luego la voz llega floja (< −30 dBFS, sin saturar) se sube de a 0,1, como mucho
+# hasta el volumen que había antes de que Markai lo bajara (nunca más). Si la persona lo mueve a mano, manda ella.
+SATURADA_DBFS = -8.0
+SATURADA_RECORTES = 0.01   # o más del 1 % de las muestras pegadas al tope
+MICRO_BAJAR, MICRO_MIN, MICRO_SUBIR, FLOJA_DBFS = 0.8, 0.45, 0.1, -30.0
+# Asus 22/11 (registro de JC): bajó bien 80 → 64 → 51 → 45 % y ahí se quedó, y la voz siguió llegando rasgada
+# (−5/−6 dBFS, 3–15 % de muestras recortadas, unas 40 frases, también tras reiniciar). El 45 % era el suelo. Con la
+# voz recortada de verdad (≥ 3 %) el audio ya sale roto para todo (también una videollamada): se sigue bajando, de a
+# poco, hasta el 25 %. Con una saturación leve (sin recortes), el suelo sigue en el 45 %.
+RECORTA_MUCHO, MICRO_MIN_RECORTA = 0.03, 0.25
+# Asus 04/12 (instalación nueva, registro de JC: «al principio entendía mal; luego mejor»): el micro empezó al 64 % y
+# la voz llegó con un 22 % recortado; a pasos de ×0,8 hicieron falta 4 frases rotas (51 → 41 → 33 → 26 %) hasta que
+# llegó limpia a −13 dBFS. Con la voz recortada de verdad (≥ 3 %) el audio ya sale roto para todo, así que el paso es
+# más largo (×0,6): 2 frases. Con una saturación leve, el paso suave de siempre (×0,8).
+MICRO_BAJAR_RECORTA = 0.6
+# Dictado en el equipo (25/11): lo normal en el Asus es ~1,5 s por frase y 1,6 s más si el modelo aún cargaba (se
+# carga al pulsar el micro, mientras la persona habla). Pasado lento_local(), con la nube a mano, se le pide también a
+# ella y vale la que acabe antes. Tras 2 fallos seguidos (no carga, se cae), 10 min sin probarlo si hay nube.
+LENTO_BASE, LENTO_POR_SEGUNDO = 3.0, 0.3
+FALLOS_LOCAL, PAUSA_LOCAL = 2, 600.0
+
+
+def _datos():
+    """La carpeta de datos de la persona (la misma que frenos.DATOS en el núcleo)."""
+    return pathlib.Path(os.environ.get("MARKAI_DATOS") or pathlib.Path(
+        os.environ.get("XDG_DATA_HOME", pathlib.Path.home() / ".local/share")) / "markai")
+
+
+def solo_en_el_equipo(ruta=None):
+    """Revisión 25/11: ¿la persona quiere el dictado solo en el equipo? Su ajuste "dictado_solo_equipo" en ajustes.json
+    (donde el núcleo guarda los suyos, como «palabra»). Se lee en cada frase: vale en cuanto se cambia."""
+    try:
+        ajustes = json.loads(pathlib.Path(ruta or _datos() / "ajustes.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(ajustes, dict) and ajustes.get("dictado_solo_equipo") is True
+
+
+def pista_de_la_ficha(ruta=None, base=PISTA):
+    """La pista con el nombre de la persona y los de sus contactos (como mucho 10), de su ficha (perfil.json)."""
+    if ruta is None:
+        ruta = _datos() / "perfil.json"
+    try:
+        ficha = json.loads(pathlib.Path(ruta).read_text())
+    except (OSError, ValueError):
+        return base
+    nombres = []
+    if isinstance(ficha, dict):
+        datos = ficha.get("datos") if isinstance(ficha.get("datos"), dict) else {}
+        contactos = ficha.get("contactos") if isinstance(ficha.get("contactos"), dict) else {}
+        for n in [datos.get("nombre")] + list(contactos)[:10]:
+            n = " ".join(str(n or "").split())[:40]
+            if n and re.fullmatch(r"[\w .'-]+", n) and n not in nombres:
+                nombres.append(n)
+    return f"{base} {', '.join(nombres)}." if nombres else base
+
+
+def _palabras(texto):
+    return re.sub(r"[^\w ]", " ", texto.lower()).split()
+
+
+def eco_de_la_pista(texto, pista):
+    """Whisper, con un audio corto o sin voz clara, a veces devuelve la pista misma («Markai, YouTube, WhatsApp»)."""
+    dicho, nombres = _palabras(texto), set(_palabras(pista or ""))
+    return len(dicho) >= 2 and bool(nombres) and all(p in nombres for p in dicho)
+
+
+def preparar(wav, probs=None):
+    """Antes de mandar la voz (JC 20/11: hay que acercarse y vocalizar): quita el zumbido grave (ventilador, golpes en
+    la mesa, la red eléctrica a 60 Hz), recorta el silencio de antes y de después (menos audio que subir y menos
+    frases inventadas por Whisper en el silencio) y deja la voz a un volumen fijo midiendo solo los trozos con voz
+    (antes se medía el pico: un golpe frenaba la subida y la voz lejana seguía bajita). Necesita numpy (viene con el
+    detector de voz); sin él, se sube como antes (subir_volumen). Devuelve (wav, resumen para el registro o None)."""
+    try:
+        import numpy as np
+    except ImportError:
+        return subir_volumen(wav), None
+    inicio = wav.find(b"data")
+    if inicio < 0:
+        return wav, None
+    datos = wav[inicio + 8:]
+    datos = datos[:len(datos) // 2 * 2]
+    trozo = 512   # lo que mide el detector de voz: 32 ms
+    if len(datos) < 2 * trozo:
+        return wav, None
+    t0 = time.monotonic()
+    x = np.frombuffer(datos, dtype="<i2").astype(np.float32)
+    n = len(x)
+    recortes = float(np.mean(np.abs(x) >= 32000))
+    # 1 · paso alto de fase cero (por FFT): fuera lo de menos de 70 Hz, rampa suave hasta 120 Hz (la voz empieza ~85)
+    espectro = np.fft.rfft(x)
+    f = np.fft.rfftfreq(n, 1 / TASA)
+    espectro *= np.clip((f - 70) / 50, 0, 1) ** 2
+    y = np.fft.irfft(espectro, n).astype(np.float32)
+    # 2 · dónde hay voz: lo que dijo el detector o, sin él, lo que pasa de 3 veces el fondo
+    k = n // trozo
+    energia = np.sqrt(np.mean(y[:k * trozo].reshape(k, trozo) ** 2, axis=1))
+    if probs:
+        p = np.zeros(k, dtype=bool)
+        m = min(k, len(probs))
+        p[:m] = np.asarray(probs[:m], dtype=np.float32) > VOZ_SIGUE
+    else:
+        p = energia > max(3 * float(np.percentile(energia, 10)), UMBRAL_MIN)
+    if p.any():
+        primero, ultimo = int(np.argmax(p)), int(k - 1 - np.argmax(p[::-1]))
+        desde = max(0, primero * trozo - int(0.25 * TASA))
+        hasta = min(n, (ultimo + 1) * trozo + int(0.35 * TASA))
+        if hasta - desde < int(0.5 * TASA):   # como mínimo medio segundo
+            hasta = min(n, desde + int(0.5 * TASA))
+        voz = float(np.sqrt(np.mean(energia[p] ** 2)))
+    else:
+        desde, hasta, voz = 0, n, float(np.sqrt(np.mean(energia ** 2)))
+    y = y[desde:hasta]
+    # 3 · volumen: la voz a −20 dBFS (nunca se baja; como mucho ×16) y lo que pase del 80 % se dobla suave
+    ganancia = float(np.clip(VOZ_RMS / max(voz, 1.0), 1.0, GANANCIA_MAX))
+    y *= ganancia
+    a = np.abs(y)
+    alto = a > LIMITE
+    if alto.any():
+        y[alto] = np.sign(y[alto]) * (LIMITE + (32767 - LIMITE) * np.tanh((a[alto] - LIMITE) / (32767 - LIMITE)))
+    salida = np.clip(np.round(y), -32768, 32767).astype("<i2").tobytes()
+    cabeza = (b"RIFF" + struct.pack("<I", 36 + len(salida)) + b"WAVEfmt " +
+              struct.pack("<IHHIIHH", 16, 1, 1, TASA, TASA * 2, 2, 16) + b"data" + struct.pack("<I", len(salida)))
+    resumen = {"antes": n / TASA, "despues": len(y) / TASA, "voz_dbfs": 20 * math.log10(max(voz, 1.0) / 32767),
+               "ganancia": ganancia, "recortes": recortes, "ms": (time.monotonic() - t0) * 1000}
+    return cabeza + salida, resumen
+
+
+def volumen_nuevo(volumen, resumen, antes=None):
+    """El volumen que debe tener el micrófono después de esta frase, o None si se deja como está. `antes`: el que tenía
+    antes de que Markai lo bajara (None si Markai no lo ha bajado: entonces nunca se sube)."""
+    if not resumen or volumen is None:
+        return None
+    recortes = resumen.get("recortes", 0)
+    if resumen["voz_dbfs"] > SATURADA_DBFS or recortes > SATURADA_RECORTES:   # saturada: bajar, con suavidad
+        suelo = MICRO_MIN_RECORTA if recortes >= RECORTA_MUCHO else MICRO_MIN
+        paso = MICRO_BAJAR_RECORTA if recortes >= RECORTA_MUCHO else MICRO_BAJAR
+        nuevo = max(suelo, round(volumen * paso, 2))
+        return nuevo if nuevo < volumen - 0.01 else None
+    if antes is not None and resumen["voz_dbfs"] < FLOJA_DBFS and volumen < antes - 0.01:   # floja: subir despacio
+        return min(round(antes, 2), round(volumen + MICRO_SUBIR, 2))
+    return None
+
+
+def ajustar_micro(resumen, correr=None, memoria=None):
+    """Baja el micrófono por defecto con wpctl (sesión de la persona) si la voz llegó saturada, o lo sube despacio si
+    llega floja tras haberlo bajado. `memoria` (un dict de la sesión) guarda el volumen de antes y el último puesto.
+    Devuelve el volumen puesto o None."""
+    import subprocess
+    correr = correr or (lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=5))
+    memoria = {} if memoria is None else memoria
+    try:
+        dicho = correr([WPCTL, "get-volume", "@DEFAULT_AUDIO_SOURCE@"]).stdout
+        hallado = re.search(r"Volume:\s*([0-9.]+)", dicho or "")
+        volumen = float(hallado.group(1)) if hallado else None
+        if volumen is not None and "puesto" in memoria and abs(volumen - memoria["puesto"]) > 0.02:
+            memoria.clear()   # lo movió la persona: su volumen manda, Markai ya no lo sube
+        nuevo = volumen_nuevo(volumen, resumen, memoria.get("antes"))
+        if nuevo is None:
+            return None
+        correr([WPCTL, "set-volume", "@DEFAULT_AUDIO_SOURCE@", f"{nuevo:.2f}"])
+        if nuevo < volumen:
+            memoria.setdefault("antes", volumen)
+        memoria["puesto"] = nuevo
+        if "antes" in memoria and nuevo >= memoria["antes"] - 0.01:
+            memoria.clear()   # ya está como lo tenía la persona
+        return nuevo
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def subir_volumen(wav, objetivo=0.7, tope=8.0):
+    """Asus 14/11: «tengo que acercarme y vocalizar muy bien»: con el micro lejos la voz llega bajita y el dictado
+    confunde palabras («tierra descargas»). Antes de mandarla, se sube hasta que lo más alto quede al 70 %
+    (como mucho ×8, para no convertir el ruido en voz). Solo se toca el audio (16 bits), no la cabecera."""
+    import array
+    inicio = wav.find(b"data")
+    if inicio < 0 or len(wav) < inicio + 10:
+        return wav
+    datos = wav[inicio + 8:]
+    datos = datos[:len(datos) // 2 * 2]
+    muestras = array.array("h", datos)
+    if sys.byteorder != "little":
+        muestras.byteswap()
+    pico = max((abs(m) for m in muestras), default=0)
+    if pico < 50:   # silencio: nada que subir
+        return wav
+    ganancia = min(objetivo * 32767 / pico, tope)
+    if ganancia <= 1.1:
+        return wav
+    subidas = array.array("h", (max(-32768, min(32767, int(m * ganancia))) for m in muestras))
+    if sys.byteorder != "little":
+        subidas.byteswap()
+    return wav[:inicio + 8] + subidas.tobytes()
+
+
+def rms(trozo):
+    n = len(trozo) // 2
+    if not n:
+        return 0
+    muestras = struct.unpack(f"<{n}h", trozo[:n * 2])
+    return (sum(m * m for m in muestras) / n) ** 0.5
+
+
+def _multipart(campos, archivo, nombre_archivo, tipo):
+    limite = uuid.uuid4().hex
+    partes = []
+    for k, v in campos.items():
+        partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="file"; filename="{nombre_archivo}"\r\n'
+                  f"Content-Type: {tipo}\r\n\r\n".encode() + archivo + b"\r\n")
+    partes.append(f"--{limite}--\r\n".encode())
+    return b"".join(partes), f"multipart/form-data; boundary={limite}"
+
+
+def con_groq(wav, llave, pista=PISTA):
+    for i, modelo in enumerate(MODELOS_GROQ):
+        campos = {"model": modelo, "language": "es", "response_format": "json", "temperature": "0"}
+        if pista:
+            campos["prompt"] = pista
+        cuerpo, tipo = _multipart(campos, wav, "voz.wav", "audio/wav")
+        pedido = urllib.request.Request("https://api.groq.com/openai/v1/audio/transcriptions", data=cuerpo,
+                                        headers={"Authorization": f"Bearer {llave}", "Content-Type": tipo,
+                                                 "User-Agent": "markai-libre"})
+        try:
+            with urllib.request.urlopen(pedido, timeout=30) as r:
+                return json.loads(r.read()).get("text", "").strip()
+        except urllib.error.HTTPError as e:
+            # sin ese modelo (404/400) o sin cupo (429: el cupo es de cada modelo): el siguiente. Una llave mala, no
+            if e.code in (400, 404, 429, 503) and i + 1 < len(MODELOS_GROQ):
+                registro.info("dictado: %s no respondió (%s), pruebo %s", modelo, e.code, MODELOS_GROQ[i + 1])
+                continue
+            raise
+
+
+def con_gemini(wav, llave, pista=None):
+    cuerpo = {"model": "gemini-3.5-flash-lite", "messages": [{"role": "user", "content": [
+        {"type": "text", "text": "Transcribe exactamente lo que se dice, en español, sin añadir nada. Si no se dice "
+                                 "nada, responde vacío."},
+        {"type": "input_audio", "input_audio": {"data": base64.b64encode(wav).decode(), "format": "wav"}}]}]}
+    pedido = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                                    data=json.dumps(cuerpo).encode(),
+                                    headers={"Authorization": f"Bearer {llave}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(pedido, timeout=30) as r:
+        return (json.loads(r.read())["choices"][0]["message"].get("content") or "").strip()
+
+
+def dictados(llaves, consentido=None):
+    """Con qué se pasa la voz a texto, en orden: Groq (no aprende de lo que recibe) y, solo si la persona dijo que sí a
+    que sus datos vayan a Gemini gratis (que aprende de lo que recibe), Gemini. Auditoría 22/11 (hallazgo 4): el audio
+    iba a Gemini sin ese «sí», que sí pide el texto (nucleo/conectar.datos_a_gemini)."""
+    if consentido is None:
+        try:
+            import conectar
+            consentido = conectar.datos_a_gemini() is True
+        except Exception:
+            consentido = False
+    return [(n, f) for n, f in (("groq", con_groq), ("gemini", con_gemini))
+            if llaves.get(n) and (n != "gemini" or consentido)]
+
+
+def por_que_sin_dictado(probadas, fallos, llaves=None):
+    """«sin_llave» (nada con qué dictar, o la llave no vale), «sin_permiso_gemini» (solo hay la llave de Gemini y falta
+    su «sí» a que oiga la voz: revisión 22/11, M2), «sin_red» (no llegó a ninguno) o None (no se oyó nada)."""
+    if not probadas:
+        return "sin_permiso_gemini" if (llaves or {}).get("gemini") else "sin_llave"
+    if not fallos or len(fallos) < probadas:
+        return None
+    if all(isinstance(e, urllib.error.HTTPError) and e.code in (401, 403) for e in fallos):
+        return "sin_llave"
+    if all((isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError))
+           or isinstance(e, (TimeoutError, ConnectionError)) for e in fallos):
+        return "sin_red"
+    return None
+
+
+def lento_local(wav):
+    """Segundos que se espera al dictado del equipo antes de pedírselo también a la nube (si la hay)."""
+    return LENTO_BASE + LENTO_POR_SEGUNDO * max(0, len(wav) - 44) / (TASA * 2)
+
+
+def elegir(llaves, local, red, consentido=None):
+    """Con qué se pasa la voz a texto, en orden (25/11). El equipo primero si tiene Canary (local), haya red o no; la
+    nube detrás, de respaldo, solo si hay internet (red) y con lo que dicte dictados(). Sin red y sin Canary: nada."""
+    return (["equipo"] if local else []) + ([n for n, _ in dictados(llaves, consentido)] if red else [])
+
+
+ALUCINACIONES = ("subtítulos realizados por", "gracias por ver", "suscríbete", "amara.org")
+# «Markai» bien escrito (25/11): el dictado del equipo no lleva pista y lo oye «Marca y», «Marcai», «Mark ai»… (medido
+# en el Mac con las frases del banco: «Marca y cuánta batería le queda…»). Las formas que solo pueden ser el nombre se
+# arreglan en cualquier sitio; «Marca y / Marca i» solo al principio (en medio es «la marca y el precio").
+_NOMBRE = re.compile(r"\b(?:m[aá]rk[aá][iíy]|m[aá]rc[aá][iíy]|mark[\s-]?ai|mar[\s-]kai)\b(\s+os\b)?", re.I)
+_NOMBRE_DELANTE = re.compile(r"^([¡¿]?(?:(?:oye|hola|hey)[\s,]+)?)marca\s+[yi]\b,?\s*(?=\S|$)", re.I)
+# Revisión 25/11: «Marca y modelo de mi portátil» salía «Markai, modelo de mi portátil». «Marca y» delante solo es el
+# nombre si detrás viene una orden (un verbo en imperativo, también con «me», «lo»… pegado: «ponme», «muéstrame») o una
+# pregunta (una palabra de pregunta con su tilde: sin tilde, «que» y «como» son otra cosa). Solo, «Marca y» también.
+_PREGUNTA = {"qué", "cuál", "cuáles", "cuánto", "cuánta", "cuántos", "cuántas", "cuándo", "dónde", "adónde", "cómo",
+             "quién", "quiénes", "puedes", "podrías", "sabes", "tienes"}
+_ORDENES = ("abre|abra|cierra|cierre|pon|ponga|quita|quite|apaga|apague|enciende|encienda|prende|prenda|busca|busque|"
+            "di|diga|da|haz|haga|manda|mande|envia|envie|escribe|escriba|llama|llame|sube|suba|baja|baje|muestra|"
+            "muestre|ensena|ensene|lee|lea|borra|borre|elimina|guarda|guarde|instala|instale|desinstala|actualiza|"
+            "actualice|cambia|cambie|crea|cree|recuerda|recuerde|avisa|avise|reproduce|reproduzca|deten|silencia|"
+            "conecta|conecte|desconecta|activa|active|desactiva|ayuda|ayude|traduce|traduzca|explica|explique|cuenta|"
+            "cuente|calcula|programa|agenda|agrega|agregue|anade|copia|mueve|renombra|descarga|descargue|imprime|"
+            "imprima|escanea|comparte|responde|contesta|revisa|revise|mira|mire|pregunta|organiza|ordena|limpia|"
+            "vacia|ve|vete|sal|toma|deja|empieza|termina|reinicia|bloquea|cancela|sigue|repite|configura|encuentra|"
+            "resume|anota|apunta|lleva|vuelve|pasa|escucha|graba|saca|edita|corrige|espera|enumera")
+_ORDEN = re.compile(rf"(?:{_ORDENES})(?:me|te|nos|lo|la|los|las|le|les|se)?(?:lo|la|los|las)?")
+
+
+def _sin_tildes(palabra):
+    return "".join(c for c in unicodedata.normalize("NFD", palabra) if unicodedata.category(c) != "Mn")
+
+
+def orden_o_pregunta(resto):
+    """¿Lo que sigue a «Marca y» es una orden o una pregunta (o nada)? Entonces «Marca y» era «Markai»."""
+    resto = resto.lstrip(" ,")
+    palabras = re.findall(r"[^\W\d_]+", resto.lower())
+    if not palabras or resto.startswith("¿"):
+        return True
+    if palabras[0] in _PREGUNTA or (palabras[0] == "por" and palabras[1:2] in (["favor"], ["qué"])):
+        return True
+    return bool(_ORDEN.fullmatch(_sin_tildes(palabras[0])))
+
+
+def con_nombre(texto):
+    """«Marcai, abre…» / «Marca y qué hora es» → «Markai, abre…» / «Markai, qué hora es» (y «Markai OS»). «Marca y
+    modelo de…» se queda como está (orden_o_pregunta)."""
+    t = _NOMBRE.sub(lambda m: "Markai OS" if m.group(1) else "Markai", texto)
+    m = _NOMBRE_DELANTE.match(t)
+    if not m or not orden_o_pregunta(t[m.end():]):
+        return t
+    return f"{m.group(1)}Markai{', ' if t[m.end():].strip() else ''}{t[m.end():]}"
+
+
+def limpio(texto):
+    """Whisper a veces se inventa frases de vídeos en el silencio («Gracias por ver»): fuera esa frase, no lo demás
+    (antes se tiraba todo lo dicho si aparecía en cualquier parte). Y «Markai» siempre escrito así (con_nombre)."""
+    t = texto.strip().strip('"').strip()
+    for a in ALUCINACIONES:
+        t = re.sub(rf"[^.!?¡¿]*{re.escape(a)}[^.!?]*[.!?]?", " ", t, flags=re.I)
+    return con_nombre(" ".join(t.split()).strip(" ."))
+
+
+def espera_de(msg):
+    """Segundos para empezar a hablar: los de «espera» (2–8; hasta 10 en el modo conversación) si vienen bien; si no,
+    los de siempre."""
+    e = msg.get("espera")
+    if isinstance(e, bool) or not isinstance(e, (int, float)) or not math.isfinite(e):
+        return SIN_VOZ
+    return max(2.0, min(SIN_VOZ_CONVERSACION if msg.get("por") == "conversacion" else SIN_VOZ, float(e)))
+
+
+def limites(largo, voz_s, silencio):
+    """(silencio que cierra la frase, tope de la escucha): los de siempre, o los de algo largo (ver LARGO_DESDE)."""
+    if largo or voz_s >= LARGO_DESDE:
+        return max(silencio, SILENCIO_LARGO), MAXIMO_LARGO
+    return silencio, MAXIMO
+
+
+def umbral(fondo):
+    return min(UMBRAL_MAX, max(UMBRAL_MIN, 3 * fondo))
+
+
+# La palabra «Markai» (ver palabra.py)
+TRAS_PALABRA_MAX = 4 * TASA * 2   # lo dicho tras «Markai» mientras el núcleo contesta (4 s como mucho)
+CALLADA_TRAS_HABLAR = 0.8   # tras hablar Markai, un poco más sin escuchar (el eco de la sala, el final del altavoz)
+INFORME_CADA = 600   # cada 10 min, al registro: lo que gasta y la puntuación más alta (para medir en el Asus)
+# JC 01/12 (2912e): «… y le dije a Markai que…» abría la escucha. Se guardan los últimos ANTES_S s de lo oído de fondo:
+# si la voz venía seguida (sin una pausa de PAUSA_MENCION s) desde antes de la palabra y eso dura más que la palabra
+# (PALABRA_S) más un saludo corto (SALUDO_S: «oye», «hola», «ey», «bueno»), era una mención: se ignora en silencio
+ANTES_S, PAUSA_MENCION, PALABRA_S, SALUDO_S = 2.0, 0.4, 0.8, 0.6
+# Modo conversación (2912e): si ya había voz cuando sonó el pitido (en los últimos RECIENTE_S s) y sigue al abrir el
+# micro, es gente hablando entre sí: esa vuelta se ignora. Y con voces en la sala, el núcleo lo sabe («oido.voces»,
+# como mucho cada VOCES_CADA s) para no abrir el micro solo
+RECIENTE_S, VOZ_AL_ABRIR, VOCES_CADA, VOCES_TROZOS = 0.6, 0.4, 2.0, 3
+PROPIEDADES_FLUJO = ('{ media.role = Communication node.name = markai-palabra '
+                     'node.description = "Markai escucha su nombre" }')
+
+
+def voz_seguida(voz, paso, pausa=PAUSA_MENCION):
+    """Segundos de la última racha de voz (marcas de más vieja a más nueva, una cada `paso` s), contando huecos de
+    menos de `pausa` como la misma racha. El silencio del final (lo que tarda el detector en avisar) no cuenta."""
+    i, hueco = len(voz) - 1, 0
+    while i >= 0 and not voz[i] and hueco < pausa:
+        i, hueco = i - 1, hueco + paso
+    if i < 0 or not voz[i]:
+        return 0.0
+    fin, inicio, hueco = i, i, 0.0
+    while i >= 0:
+        if voz[i]:
+            inicio, hueco = i, 0.0
+        else:
+            hueco += paso
+            if hueco >= pausa:
+                break
+        i -= 1
+    return (fin - inicio + 1) * paso
+
+
+def es_mencion(voz, paso):
+    """¿La palabra llegó en mitad de una frase? (ver ANTES_S)"""
+    return voz_seguida(voz, paso) > PALABRA_S + SALUDO_S
+
+
+def marcas_de_voz(audio, vad=None, fondo=None):
+    """(marcas, paso): voz sí/no a lo largo del audio. Con el detector de voz, cada 32 ms; sin él, por el volumen
+    (ventanas de 0,1 s frente al ruido de la sala)."""
+    if vad is not None and vad.activo:
+        vad.reiniciar()
+        try:
+            return [pr > VOZ_SI for pr in vad.probabilidades(audio)], 0.032
+        finally:
+            vad.reiniciar()
+    ventana = int(TASA * 2 * 0.1)
+    niveles = [rms(audio[i:i + ventana]) for i in range(0, len(audio) - ventana + 1, ventana)]
+    if not niveles:
+        return [], 0.1
+    u = umbral(fondo if fondo is not None else min(niveles))
+    return [n > u for n in niveles], 0.1
+
+
+def cabecera_wav(datos=0):
+    return (b"RIFF" + struct.pack("<I", 36 + datos) + b"WAVEfmt " +
+            struct.pack("<IHHIIHH", 16, 1, 1, TASA, TASA * 2, 2, 16) + b"data" + struct.pack("<I", datos))
+
+
+class GrabacionDelFlujo:
+    """El dictado tras «Markai»: escribe al archivo lo que llega del micrófono que ya estaba abierto (en vez de abrir
+    otro pw-record, que tarda y perdería el principio de «Markai, abre YouTube»). Se porta como el proceso de
+    pw-record para vigilar() y terminar()."""
+
+    def __init__(self, ruta, previo=b""):
+        self.ruta = ruta
+        self.returncode = None
+        self.archivo = open(ruta, "wb")
+        self.archivo.write(cabecera_wav())
+        self.datos = 0
+        self.escribir(previo)
+
+    def escribir(self, datos):
+        if self.archivo and datos:
+            self.archivo.write(datos)
+            self.archivo.flush()
+            self.datos += len(datos)
+
+    def terminate(self):
+        if self.archivo:
+            self.archivo.seek(0)
+            self.archivo.write(cabecera_wav(self.datos))
+            self.archivo.close()
+            self.archivo = None
+        if self.returncode is None:
+            self.returncode = 0
+
+    def cortado(self):
+        """El micrófono de fondo se cerró a mitad: vigilar() lo ve como un pw-record que se cerró solo."""
+        self.terminate()
+        self.returncode = 1
+
+    async def wait(self):
+        return self.returncode
+
+
+class Oido:
+    def __init__(self):
+        self.grabando = None    # (proceso, ruta, inicio)
+        self.vad = None         # el detector de voz (se carga al primer uso: tarda ~0,2 s)
+        self.vuelta = 0         # sube al terminar: un reintento pendiente de antes ya no arranca (revisión 13/11)
+        self.escritor = None
+        self.pista = PISTA      # JC 16/11: para un «sí»/«no», sin pista (con un audio tan corto, Whisper la repetía)
+        self.probs = []         # la probabilidad de voz de cada trozo de la última escucha (para recortar el silencio)
+        self.sin_voz = SIN_VOZ  # segundos para empezar a hablar (el micro abierto al tocar la esfera: ~4,5)
+        self.largo = False      # el núcleo avisa que viene algo largo (dictar un documento): ver LARGO_DESDE
+        self.por_palabra = False
+        self.por_conversacion = False   # JC 30/11: la vuelta del modo conversación (del flujo de fondo, sin «Markai»)
+        # la palabra «Markai» (apagada hasta que el núcleo diga lo contrario)
+        self.palabra = None          # el detector (palabra.Palabra), cargado al encenderla
+        self.palabra_activa = False
+        self.tarea_flujo = None      # la tarea que lee el micrófono de fondo
+        self.fallos_palabra = 0      # fallos seguidos del detector de la palabra (ver escuchar_siempre)
+        self.flujo = None            # su pw-record
+        self.hablando = False        # Markai habla: no se escucha la palabra
+        self.callada_hasta = 0.0
+        self.limpiar = True          # lo oído antes no cuenta (tras hablar, dictar o callar)
+        self.tras_palabra = None     # lo dicho tras «Markai», mientras el núcleo contesta
+        self.tras_palabra_caduca = 0.0
+        self.desde_flujo = None      # GrabacionDelFlujo mientras el dictado toma el audio de fondo
+        self.informe = 0.0
+        self.antes = bytearray()     # 2912e: lo último oído de fondo antes de la palabra (ver ANTES_S)
+        self.reciente = bytearray()  # 2912e: lo último del micrófono de fondo, siempre (ver RECIENTE_S)
+        self.fondo_sala = None       # el ruido de la sala, para saber si hay voces (oido.voces)
+        self.voces_seguidas = 0
+        self.voces_aviso = 0.0
+        self.voz_al_abrir = False    # la vuelta de la conversación se abrió con voz ya sonando
+        self.micro = {}              # el volumen del micrófono antes de que Markai lo bajara (ver ajustar_micro)
+        self.local_fallos = 0        # fallos seguidos del dictado del equipo
+        self.local_pausa = 0.0       # hasta cuándo no se le pide (si hay nube)
+
+    async def llaves(self):
+        return {n: await puente.llave_del_llavero(n) for n in ("groq", "gemini")}
+
+    def local_listo(self, hay_nube=False):
+        """¿Se dicta en el equipo? Si está Canary y su servicio; tras fallar seguido, un rato no (si hay nube)."""
+        if dictado_local is None or not dictado_local.listo():
+            return False
+        return not (hay_nube and time.monotonic() < self.local_pausa)
+
+    def preparar_local(self):
+        """Al pulsar el micro, que Canary vaya cargando mientras la persona habla (sin esperar)."""
+        if self.local_listo():
+            asyncio.get_running_loop().run_in_executor(None, dictado_local.preparar)
+
+    async def con_el_equipo(self, wav):
+        """(texto, None). Si falla, («», None) y se apunta (tras FALLOS_LOCAL seguidos, PAUSA_LOCAL sin probarlo)."""
+        try:
+            texto = limpio(await asyncio.to_thread(dictado_local.oir, wav))
+            self.local_fallos = 0
+            return texto, None
+        except (OSError, ValueError) as e:
+            self.local_fallos += 1
+            registro.warning("dictado en el equipo falló: %s", type(e).__name__)
+            if self.local_fallos >= FALLOS_LOCAL:
+                self.local_pausa = time.monotonic() + PAUSA_LOCAL
+            return "", None
+
+    async def con_la_nube(self, wav, llaves, nube):
+        """(texto, motivo si no salió nada) con la nube, en el orden de dictados()."""
+        texto, fallos, probadas = "", [], 0
+        for nombre, funcion in nube:
+            probadas += 1
+            try:
+                texto = limpio(await asyncio.to_thread(funcion, wav, llaves[nombre], self.pista))
+                if self.pista and eco_de_la_pista(texto, self.pista):   # repitió la pista: otra vez, sin ella
+                    registro.info("dictado: repitió la pista; pruebo sin ella")
+                    texto = limpio(await asyncio.to_thread(funcion, wav, llaves[nombre], ""))
+                    texto = "" if eco_de_la_pista(texto, self.pista) else texto
+                fallos = []
+                break
+            except (OSError, ValueError, KeyError) as e:
+                registro.warning("dictado con %s falló: %s", nombre, type(e).__name__)
+                fallos.append(e)
+        return texto, (None if texto else por_que_sin_dictado(probadas, fallos, llaves))
+
+    async def pasar_a_texto(self, wav, llaves):
+        """(texto, motivo, por_nube). Ver elegir(): el equipo primero; la nube de respaldo si el del equipo falla, no
+        entiende nada o pasa de lento_local() (entonces las dos a la vez: vale la primera). por_nube: True si el texto
+        lo sacó la nube (la barra lo marca). Con «dictado solo en el equipo», la nube nunca entra."""
+        solo = await asyncio.to_thread(solo_en_el_equipo)
+        red = await asyncio.to_thread(puente.hay_internet)
+        todas = [] if solo else dictados(llaves)
+        orden = elegir(llaves, self.local_listo(hay_nube=red and bool(todas)), red and not solo)
+        nube = [(n, f) for n, f in todas if n in orden]
+
+        async def con_la_nube():
+            texto, motivo = await self.con_la_nube(wav, llaves, nube)
+            return texto, motivo, bool(texto)
+        if "equipo" not in orden:
+            if nube:
+                return await con_la_nube()
+            # ni equipo ni nube: solo en el equipo y no está, sin red (si hay llaves) o sin con qué dictar
+            if solo:
+                return "", "solo_equipo", False
+            return "", ("sin_red" if todas else por_que_sin_dictado(0, [], llaves)), False
+        local = asyncio.create_task(self.con_el_equipo(wav))
+        if nube:
+            await asyncio.wait({local}, timeout=lento_local(wav))
+            if not local.done():
+                registro.info("dictado: el del equipo va lento; pruebo también la nube")
+                respaldo = asyncio.create_task(self.con_la_nube(wav, llaves, nube))
+                pendientes, motivo = {local, respaldo}, None
+                while pendientes:
+                    hechas, pendientes = await asyncio.wait(pendientes, return_when=asyncio.FIRST_COMPLETED)
+                    for tarea in hechas:
+                        texto, m = tarea.result()
+                        motivo = m if tarea is respaldo else motivo
+                        if texto:
+                            return texto, None, tarea is respaldo
+                return "", motivo, False
+        texto, _ = await local
+        if texto or not nube:
+            return texto, None, False
+        registro.info("dictado: el del equipo no sacó nada; pruebo la nube")
+        return await con_la_nube()
+
+    def mandar(self, msg):
+        if self.escritor:
+            self.escritor.write((json.dumps(msg, ensure_ascii=False) + "\n").encode())
+
+    async def empezar(self, intento=1, vuelta=None, por=None):
+        if self.grabando or (vuelta is not None and vuelta != self.vuelta):
+            return
+        ruta = CARPETA / f"markai-dictado-{os.getpid()}.wav"
+        ruta.unlink(missing_ok=True)
+        if intento == 1:
+            self.preparar_local()
+        self.por_palabra = por == "palabra"
+        self.por_conversacion = por == "conversacion"
+        self.voz_al_abrir = False
+        if self.por_conversacion and self.reciente and self.flujo is not None:
+            # 2912e: ¿había voz cuando sonó el pitido? (el pitido no es voz para el detector; sin él, no se mira)
+            if self.vad is None:
+                self.vad = Vad()
+            if self.vad.activo:
+                marcas, _ = marcas_de_voz(bytes(self.reciente), self.vad)
+                self.voz_al_abrir = bool(marcas) and sum(marcas) / len(marcas) >= VOZ_AL_ABRIR
+        if self.por_palabra:   # si no, la que puso la orden («espera» al tocar la esfera, o la de siempre)
+            self.sin_voz = SIN_VOZ_PALABRA
+        if (self.por_palabra or self.por_conversacion) and self.flujo is not None and self.flujo.returncode is None:
+            # tras «Markai»: el mismo micrófono de fondo, con lo que ya dijo después de la palabra. JC 30/11: la vuelta
+            # del modo conversación, también de él (sin abrir otro pw-record; no hay nada de antes)
+            previo = bytes(self.tras_palabra or b"") if self.por_palabra else b""
+            self.tras_palabra = None
+            try:
+                grabacion = GrabacionDelFlujo(ruta, previo)
+            except OSError:
+                self.mandar({"tipo": "oido.nada"})
+                return
+            self.desde_flujo = grabacion
+            self.grabando = (grabacion, ruta, time.monotonic())
+            self.mandar({"tipo": "oido.despierto"})
+            asyncio.create_task(self.vigilar(grabacion, ruta))
+            return
+        self.tras_palabra = None
+        try:
+            errores = open(ruta.with_suffix(".err"), "wb")   # un archivo, no un tubo: nunca se llena y bloquea
+        except OSError:
+            errores = asyncio.subprocess.DEVNULL
+        try:
+            proceso = await asyncio.create_subprocess_exec(
+                PW_RECORD, "--rate", str(TASA), "--channels", "1", "--format", "s16", str(ruta),
+                stdout=asyncio.subprocess.DEVNULL, stderr=errores)
+        except OSError:
+            self.mandar({"tipo": "oido.sin_micro", "falta": True})
+            return
+        finally:
+            if errores is not asyncio.subprocess.DEVNULL:
+                errores.close()
+        self.grabando = (proceso, ruta, time.monotonic())
+        if intento == 1:
+            self.mandar({"tipo": "oido.despierto"})
+        asyncio.create_task(self.vigilar(proceso, ruta, intento))
+
+    async def vigilar(self, proceso, ruta, intento=1):
+        """Mira el nivel mientras graba: para sola tras hablar y callar, o al tope.
+        El audio se mide en ventanas de 0,1 s por su posición en la grabación (no por cuándo llegó: pw-record a veces
+        escribe a golpes) y suavizado sobre 0,3 s: el ruido de una casa sube y baja, y antes cada pico contaba como
+        voz y la escucha seguía abierta ~10 s (Asus 11/11). El fondo es lo más bajo que se ha oído (no sube mientras
+        se habla); voz, lo que pasa de 3 veces ese fondo; y tras hablar, silencio es bajar de 3 veces el fondo o de un
+        30 % de lo fuerte que se habló, lo que sea más alto."""
+        if not self.grabando or self.grabando[0] is not proceso:   # ya se paró antes de empezar a mirar
+            return
+        inicio, leido, avisado = self.grabando[2], 44, False
+        if self.vad is None:
+            self.vad = Vad()
+        self.vad.reiniciar()
+        probs = self.probs = []   # probabilidad de voz de cada trozo de 32 ms (si hay detector)
+        ventana = int(TASA * 2 * 0.1)
+        pendiente = b""
+        niveles = []   # (segundo de audio, nivel suavizado) de cada ventana de 0,1 s
+        crudos = []
+        while self.grabando and self.grabando[0] is proceso:
+            await asyncio.sleep(TROZO)
+            if proceso.returncode is not None:  # pw-record se cerró solo
+                error = b""
+                try:
+                    error = ruta.with_suffix(".err").read_bytes()[-400:]
+                except OSError:
+                    pass
+                registro.warning("el micro se cerró solo (código %s, %d bytes, intento %d): %s", proceso.returncode,
+                                 leido, intento, error.decode(errors="replace").strip()[:200])
+                if leido > 44 + TASA * 2 * 0.4:   # ya había grabado voz: se usa lo que hay
+                    return await self.terminar()
+                self.grabando = None
+                ruta.unlink(missing_ok=True)
+                ruta.with_suffix(".err").unlink(missing_ok=True)
+                if intento < 3:
+                    # Asus 13/11: tras el primer pedido decía «no encuentro micrófono» sin probar. Un cierre suelto
+                    # (el sonido cambiando de salida, el navegador cogiendo el audio) no es «no hay micro»: se reintenta
+                    vuelta = self.vuelta
+                    await asyncio.sleep(0.4 * intento)
+                    por = "palabra" if self.por_palabra else "conversacion" if self.por_conversacion else None
+                    return await self.empezar(intento + 1, vuelta, por=por)   # si entretanto se paró, no
+                self.mandar({"tipo": "oido.sin_micro", "falta": True})
+                self.mandar({"tipo": "oido.nada"})
+                return
+            ahora = time.monotonic()
+            trozo = b""
+            try:
+                with ruta.open("rb") as f:
+                    f.seek(leido)
+                    trozo = f.read()
+            except OSError:
+                pass
+            trozo = trozo[:len(trozo) - len(trozo) % 2]
+            leido += len(trozo)
+            if trozo:
+                if not avisado:  # graba de verdad: si antes faltó el micro, ya no (antes el aviso se quedaba pegado)
+                    avisado = True
+                    self.mandar({"tipo": "oido.sin_micro", "falta": False})
+                pendiente += trozo
+                probs += self.vad.probabilidades(trozo)
+                while len(pendiente) >= ventana:
+                    crudos.append(rms(pendiente[:ventana]))
+                    pendiente = pendiente[ventana:]
+                    niveles.append((len(crudos) * 0.1, sum(crudos[-3:]) / len(crudos[-3:])))
+                if niveles:
+                    self.mandar({"tipo": "voz.nivel", "nivel": round(min(1.0, crudos[-1] / 4000), 2)})
+            if self.vad.activo and self.voz_al_abrir and len(probs) >= 10:
+                self.voz_al_abrir = False
+                if sum(1 for pr in probs[:10] if pr > VOZ_SI) >= 4:
+                    # 2912e: había voz al sonar el pitido y sigue al abrir: hablan entre ellos, no le contestan
+                    registro.info("conversación: la vuelta empezó con voz ya sonando; la ignoro")
+                    await self.terminar(nada=True)
+                    return
+            if self.vad.activo:
+                # JC 13/11: con el detector de voz. Habló = 0,2 s de voz clara; calló = 0,8 s sin voz después.
+                # un «sí» corto (2 trozos) también vale: no espera 8 s para confirmar (revisión 13/11)
+                hablo = sum(1 for pr in probs if pr > VOZ_SI) >= 2
+                if hablo:
+                    ultima = max(i for i, pr in enumerate(probs) if pr > VOZ_SIGUE)
+                    callado = (len(probs) - 1 - ultima) * 0.032
+                silencio, tope = limites(self.largo, sum(1 for pr in probs if pr > VOZ_SI) * 0.032, SILENCIO_VAD)
+                if (hablo and callado > silencio) or ahora - inicio > tope:
+                    registro.info("escucha: %.1f s, voz %.1f s, %s", ahora - inicio,
+                                  sum(1 for pr in probs if pr > VOZ_SI) * 0.032,
+                                  "calló" if hablo and callado > silencio else "tope")
+                    await self.terminar()
+                    return
+                if not hablo and ahora - inicio > self.sin_voz:
+                    registro.info("escucha: sin voz en %.1f s", self.sin_voz)
+                    # tras «Markai» sin nada claro detrás: fue en falso (o se arrepintió); se duerme sin más
+                    await self.terminar(nada=self.por_palabra or self.por_conversacion
+                                       or not any(pr > VOZ_SIGUE for pr in probs))
+                    return
+                continue
+            utiles = [n for _, n in niveles if n >= 5]  # el silencio digital del arranque no es «la sala»
+            fondo = min(utiles) if utiles else 0
+            u = umbral(fondo) if utiles else UMBRAL_MIN
+            voz = [(t, n) for t, n in niveles if n > u]
+            hablo = len(voz) >= 4   # 0,4 s: un clic o una tecla (un pico de 0,1 s) no es voz (auditoría 11/11)
+            if hablo:
+                fin_voz = max(u, 0.3 * max(n for _, n in voz))
+                ultima = max(t for t, n in niveles if n > fin_voz)
+                callado = niveles[-1][0] - ultima
+            silencio, tope = limites(self.largo, len(voz) * 0.1, SILENCIO)
+            if (hablo and callado > silencio) or ahora - inicio > tope:
+                registro.info("escucha: %.1f s, fondo %d, umbral %d, pico %d, %s", ahora - inicio, fondo, u,
+                              max((n for _, n in voz), default=0), "calló" if hablo and callado > silencio else "tope")
+                await self.terminar()
+                return
+            if not hablo and ahora - inicio > self.sin_voz:  # sin voz clara: se deja (si algo sonó fuerte, se intenta)
+                registro.info("escucha: sin voz clara en %.1f s, fondo %d, umbral %d", self.sin_voz, fondo, u)
+                await self.terminar(nada=self.por_palabra or self.por_conversacion
+                                   or not any(n > UMBRAL_MIN for n in utiles))
+                return
+
+    async def terminar(self, nada=False):
+        self.vuelta += 1
+        if not self.grabando:
+            return
+        proceso, ruta, _ = self.grabando
+        self.grabando = None
+        # mientras se pasa a texto puede empezar otro dictado. JC 30/11: lo oído en el modo conversación, sin «Markai»,
+        # cuenta como tras la palabra (pudo ser la tele): los frenos piden el botón para lo grave
+        por_palabra = self.por_palabra or self.por_conversacion
+        if self.desde_flujo is proceso:
+            self.desde_flujo = None
+        self.limpiar = True   # lo oído durante el dictado no cuenta para la palabra
+        if not nada:
+            self.mandar({"tipo": "oido.procesando"})  # la barra deja «Te escucho…» al momento
+        try:
+            proceso.terminate()
+            await asyncio.wait_for(proceso.wait(), 3)
+        except (ProcessLookupError, TimeoutError):
+            pass
+        try:
+            wav = ruta.read_bytes()
+        except OSError:
+            wav = b""
+        ruta.unlink(missing_ok=True)  # el audio no se queda en ningún sitio
+        ruta.with_suffix(".err").unlink(missing_ok=True)
+        if nada or len(wav) < TASA * 2 * 0.4:  # menos de 0,4 s
+            self.mandar({"tipo": "oido.nada"})
+            return
+        wav, resumen = await asyncio.to_thread(preparar, wav, self.probs)
+        if resumen:   # para afinar en el Asus: cuánto se recortó, a qué volumen llegó la voz y cuánto costó
+            registro.info("audio: %.1f s → %.1f s, voz %.0f dBFS, ×%.1f, recortes %.1f %%, %.0f ms", resumen["antes"],
+                          resumen["despues"], resumen["voz_dbfs"], resumen["ganancia"], resumen["recortes"] * 100,
+                          resumen["ms"])
+            nuevo = await asyncio.to_thread(ajustar_micro, resumen, None, self.micro)
+            if nuevo is not None:
+                registro.info("la voz llegó %s: el micrófono al %d %%",
+                              "floja" if resumen["voz_dbfs"] < FLOJA_DBFS else "saturada", round(nuevo * 100))
+        llaves = await self.llaves()
+        texto, motivo, por_nube = await self.pasar_a_texto(wav, llaves)
+        del wav
+        if not texto:
+            # JC 22/11: sin internet decía «No te oí» y parecía el micrófono. Se dice lo que pasa de verdad
+            self.mandar({"tipo": "oido.nada", **({"motivo": motivo} if motivo else {})})
+            return
+        # revisión 25/11: si la voz fue a la nube, se dice (la barra puede marcarlo)
+        self.mandar({"tipo": "oido.parcial", "texto": texto, "por_nube": por_nube})
+        # tras «Markai» (pudo ser la tele): el núcleo lo marca y los frenos piden el «sí» para lo grave
+        self.mandar({"tipo": "pedido", "texto": texto, "origen": "palabra" if por_palabra else "voz",
+                     "por_nube": por_nube})
+
+    # ---------- la palabra «Markai» ----------
+    def poner_palabra(self, activa):
+        """El núcleo enciende o apaga la palabra (su ajuste; encendida de fábrica, la decide el núcleo)."""
+        self.palabra_activa = bool(activa)
+        if self.palabra_activa and palabra_mod is None:   # sin palabra.py: se dice y el dictado sigue
+            self.palabra_activa = False
+            self.mandar({"tipo": "oido.sin_palabra"})
+            return
+        if self.palabra_activa and (self.tarea_flujo is None or self.tarea_flujo.done()):
+            self.tarea_flujo = asyncio.create_task(self.escuchar_siempre())
+        elif not self.palabra_activa:
+            self.cerrar_flujo()
+
+    def cerrar_flujo(self):
+        self.tras_palabra = None
+        if self.flujo is not None and self.flujo.returncode is None:
+            try:
+                self.flujo.terminate()
+            except ProcessLookupError:
+                pass
+        if self.tarea_flujo is not None and not self.tarea_flujo.done():
+            self.tarea_flujo.cancel()
+        self.tarea_flujo = None
+
+    def poner_hablando(self, si):
+        self.hablando = bool(si)
+        if not self.hablando:
+            self.callada_hasta = time.monotonic() + CALLADA_TRAS_HABLAR
+        self.limpiar = True
+
+    async def escuchar_siempre(self):
+        """El micrófono de fondo mientras la palabra está encendida. Si se cierra (PipeWire reiniciando, micro USB
+        quitado), se vuelve a abrir con calma."""
+        if self.palabra is None:
+            self.palabra = await asyncio.to_thread(palabra_mod.Palabra.cargar) if palabra_mod else None
+            if self.palabra is None:
+                # revisión 20/11: antes el ajuste seguía «encendido» sin avisar a nadie; el núcleo lo apaga y lo dice
+                registro.warning("palabra «Markai»: faltan los modelos o onnxruntime; solo el micro a mano")
+                self.palabra_activa = False
+                self.mandar({"tipo": "oido.sin_palabra"})
+                return
+        espera = 1.0
+        while self.palabra_activa:
+            inicio = time.monotonic()
+            try:
+                # el suyo, en una variable propia: al apagar y encender muy rápido, el final de esta tarea no puede
+                # cerrar ni olvidar el micrófono de la tarea nueva (revisión 20/11)
+                flujo = await asyncio.create_subprocess_exec(
+                    PW_RECORD, "-P", PROPIEDADES_FLUJO, "--raw", "--rate", str(TASA), "--channels", "1",
+                    "--format", "s16", "--latency", "64ms", "-",
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            except OSError as e:
+                # Amigo de JC 27/11: tras cambiar a la IA de 5,7 GB, «Markai» dejó de oírlo. Con la memoria apretada
+                # (la IA nueva cargando) abrir pw-record puede fallar (ENOMEM, EAGAIN) y antes la tarea se acababa aquí:
+                # la palabra quedaba sorda para siempre con el ajuste encendido. Ahora se reintenta con calma.
+                espera = min(30.0, espera * 2)
+                registro.warning("palabra «Markai»: no se pudo abrir el micrófono (%s); lo intento en %.0f s",
+                                 type(e).__name__, espera)
+                await asyncio.sleep(espera)
+                continue
+            self.flujo = flujo
+            registro.info("palabra «Markai»: escuchando (solo en este equipo)")
+            self.limpiar = True
+            resto = b""
+            try:
+                while self.palabra_activa:
+                    datos = await flujo.stdout.read(4096)   # ~128 ms
+                    if not datos:
+                        break
+                    datos, resto = resto + datos, b""
+                    if len(datos) % 2:
+                        datos, resto = datos[:-1], datos[-1:]
+                    try:
+                        await self.trozo_de_fondo(datos)
+                    except Exception as e:   # noqa: BLE001
+                        # Amigo de JC 27/11: un fallo del detector (onnxruntime sin memoria mientras carga la IA
+                        # grande) mataba la tarea sin aviso y la palabra no volvía. Se olvida lo oído y se sigue
+                        registro.warning("palabra «Markai»: el detector falló (%s); sigo escuchando", type(e).__name__)
+                        self.limpiar = True
+                        self.fallos_palabra += 1
+                        if self.fallos_palabra >= 20:   # falla en bucle: se cierra el micrófono y se reabre con calma
+                            break
+                        continue
+                    self.fallos_palabra = 0
+            finally:
+                if flujo.returncode is None:
+                    try:
+                        flujo.terminate()
+                        await asyncio.wait_for(flujo.wait(), 2)
+                    except (ProcessLookupError, TimeoutError):
+                        pass
+                if self.flujo is flujo or self.flujo is None:
+                    if self.desde_flujo is not None:
+                        # dictando de él: que vigilar() lo vea cerrado, y que lo que llegue después (de un micrófono
+                        # nuevo) no vaya a un archivo cerrado (revisión 20/11: la palabra quedaba sorda para siempre)
+                        self.desde_flujo.cortado()
+                        self.desde_flujo = None
+                    self.flujo = None
+            if not self.palabra_activa:
+                break
+            espera = 1.0 if time.monotonic() - inicio > 60 else min(30.0, espera * 2)
+            registro.info("palabra «Markai»: el micrófono se cerró; vuelvo a abrirlo en %.0f s", espera)
+            await asyncio.sleep(espera)
+
+    async def trozo_de_fondo(self, datos):
+        """Cada trozo del micrófono de fondo: al dictado (si dicta de él), a la espera tras «Markai», o a la palabra."""
+        ahora = time.monotonic()
+        self.reciente += datos
+        del self.reciente[:max(0, len(self.reciente) - int(RECIENTE_S * TASA * 2))]
+        if self.desde_flujo is not None:
+            if self.desde_flujo.archivo is not None:
+                self.desde_flujo.escribir(datos)
+                return
+            self.desde_flujo = None   # ya cerrado (cortado o terminado): no se le escribe más
+        if self.grabando:   # dictado con el micro pulsado (su propio pw-record): la palabra espera
+            self.limpiar = True
+            return
+        if self.tras_palabra is not None:
+            if ahora < self.tras_palabra_caduca and len(self.tras_palabra) < TRAS_PALABRA_MAX:
+                self.tras_palabra += datos
+                return
+            self.tras_palabra = None   # el núcleo no la quiso (pantalla bloqueada, ocupado…): se olvida
+            self.limpiar = True
+        if self.hablando or ahora < self.callada_hasta or not self.escritor:
+            self.limpiar = True   # Markai habla: ni se mira (no se despierta con su propia voz)
+            return
+        if self.limpiar:
+            self.palabra.reiniciar()
+            self.limpiar = False
+            self.antes.clear()   # (lo de antes de callar o de hablar Markai no cuenta como «voz antes»)
+        self.antes += datos
+        del self.antes[:max(0, len(self.antes) - int(ANTES_S * TASA * 2))]
+        self.mirar_voces(datos, ahora)
+        oida = await asyncio.to_thread(self.palabra.oir, datos)
+        if ahora - self.informe > INFORME_CADA:
+            if self.informe:
+                pct, segundos, mejor = self.palabra.gasto()
+                registro.info("palabra «Markai»: %.1f %% de un núcleo en %.0f min oídos; puntuación más alta %.2f",
+                              pct, segundos / 60, mejor)
+            else:
+                self.palabra.gasto()
+            self.informe = ahora
+        if oida and await self.fue_mencion():
+            registro.info("palabra «Markai» en mitad de una frase: una mención, no la llamo")
+            self.limpiar = True
+            return
+        if oida:
+            registro.info("palabra «Markai» oída")
+            self.tras_palabra = bytearray()
+            self.tras_palabra_caduca = ahora + 2.0
+            self.mandar({"tipo": "oido.palabra"})
+
+    def mirar_voces(self, datos, ahora):
+        """¿Habla alguien en la sala? Por el volumen frente al ruido de fondo (barato: un trozo cada 128 ms). Tras
+        VOCES_TROZOS trozos seguidos con voz, «oido.voces» al núcleo (como mucho cada VOCES_CADA s)."""
+        r = rms(datos)
+        if self.fondo_sala is None or r < self.fondo_sala:
+            self.fondo_sala = max(5.0, r)
+        else:
+            self.fondo_sala *= 1.003   # sube despacio: si la sala se vuelve más ruidosa, se adapta en ~1 min
+        self.voces_seguidas = self.voces_seguidas + 1 if r > umbral(self.fondo_sala) else 0
+        if self.voces_seguidas >= VOCES_TROZOS and ahora - self.voces_aviso >= VOCES_CADA:
+            self.voces_aviso = ahora
+            self.mandar({"tipo": "oido.voces"})
+
+    async def fue_mencion(self):
+        """La palabra se acaba de oír: ¿venía en mitad de una frase? (ver ANTES_S)"""
+        audio, self.antes = bytes(self.antes), bytearray()
+        if self.vad is None:
+            self.vad = await asyncio.to_thread(Vad)
+        marcas, paso = await asyncio.to_thread(marcas_de_voz, audio, self.vad, self.fondo_sala)
+        return es_mencion(marcas, paso)
+
+    async def vivir(self):
+        while True:
+            if not any((await self.llaves()).values()) and not self.local_listo():
+                # sin IA de la nube ni dictado en el equipo no hay dictado: se vuelve a mirar (al principio cada 5 s:
+                # el llavero puede tardar en abrirse al entrar y el micro no salía durante un minuto)
+                await asyncio.sleep(5)   # mirar es barato; antes, pasados 2 min, el micro tardaba hasta 1 min en salir
+                                         # tras conectar Groq (Asus 11/11)
+                continue
+            try:
+                lector, self.escritor = await asyncio.open_unix_connection(ruta_socket())
+            except OSError:
+                await asyncio.sleep(2)
+                continue
+            # "palabra": si este oído puede escuchar «Markai» (sin palabra.py, el núcleo no la ofrece)
+            self.mandar({"tipo": "hola", "soy": "oido", "palabra": palabra_mod is not None})
+            try:
+                async for linea in lector:
+                    try:
+                        msg = json.loads(linea)
+                    except ValueError:
+                        continue
+                    if msg.get("tipo") == "escucha":
+                        if msg.get("accion") == "empieza":
+                            if not self.grabando:
+                                self.pista = "" if msg.get("para") == "si_no" else pista_de_la_ficha()
+                                self.sin_voz = espera_de(msg)
+                                self.largo = msg.get("largo") is True
+                            await self.empezar(por=msg.get("por"))
+                        else:   # «descarta» (revisión 25/11: cerró la barra escuchando): se para y no se pasa a texto
+                            await self.terminar(nada=msg.get("descarta") is True)
+                    elif msg.get("tipo") == "palabra":   # el ajuste de la persona (encendido de fábrica)
+                        self.poner_palabra(msg.get("activa") is True)
+                    elif msg.get("tipo") == "voz.hablando":
+                        self.poner_hablando(msg.get("si"))
+            except (ConnectionError, OSError):
+                pass
+            self.escritor = None
+            self.poner_palabra(False)   # sin núcleo no hay a quién despertar: el micrófono de fondo se cierra
+            await self.terminar(nada=True)
+            await asyncio.sleep(1)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
+    if len(sys.argv) > 2 and sys.argv[1] == "--archivo":  # prueba sin micrófono: oido --archivo voz.wav
+        async def probar():
+            llaves = await Oido().llaves()
+            datos, resumen = preparar(pathlib.Path(sys.argv[2]).read_bytes())   # como en el dictado de verdad
+            print("audio:", {k: round(v, 1) for k, v in (resumen or {}).items()})
+            o = Oido()
+            if o.local_listo():
+                t0 = time.monotonic()
+                print("equipo →", (await o.con_el_equipo(datos))[0], f"({time.monotonic() - t0:.1f} s)")
+            for nombre, funcion in dictados(llaves):
+                print(nombre, "→", limpio(funcion(datos, llaves[nombre])))
+                return
+            if not o.local_listo():
+                print("Sin dictado en el equipo ni llave de Groq (ni permiso para Gemini): no hay dictado.")
+        asyncio.run(probar())
+    else:
+        asyncio.run(Oido().vivir())

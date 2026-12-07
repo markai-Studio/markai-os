@@ -1,0 +1,16 @@
+# Markai OS v3 · mirar si hay una actualización de Markai (beta pública, 25/11): al rato de entrar y luego una vez al
+# día. Si el equipo estaba apagado, al entrar (Persistent). Con margen al azar, para que no pregunten todos los equipos
+# a la vez a la web de las actualizaciones.
+[Unit]
+Description=Markai OS · mirar si hay una actualización de Markai
+PartOf=graphical-session.target
+
+[Timer]
+OnStartupSec=20min
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=2h
+AccuracySec=30min
+
+[Install]
+WantedBy=graphical-session.target

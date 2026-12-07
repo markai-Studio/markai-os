@@ -1,0 +1,15 @@
+# Markai OS v3 · al conectar una memoria USB (udisks la monta en /media/<persona>), mira si toca el aviso de la copia
+# (JC 24/11). Es un aviso del kernel (inotify), no una pregunta en bucle: en reposo no gasta nada.
+[Unit]
+Description=Markai OS · memoria conectada (aviso de la copia)
+PartOf=graphical-session.target
+
+[Path]
+# /media/<persona> no existe hasta la primera memoria: no hace falta nada más. systemd vigila la carpeta de arriba que sí
+# existe y PathChanged también salta cuando la ruta aparece o desaparece (probado 24/11 con systemd 257: crear
+# /media/<persona>, montar dentro y quitar disparan; crear solo /media, no)
+PathChanged=/media/%u
+Unit=markai-copias.service
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Centro de información
+Exec=kinfocenter
+Icon=hwinfo
+NoDisplay=true
+# 2912e: Markai OS esconde el Centro de información de KDE (lo del equipo está en «Este equipo» de Markai).
+# Va en /usr/local/share/applications: se lee antes que el de /usr/share y sobrevive a las actualizaciones de KDE.

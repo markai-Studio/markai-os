@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Abre la ventana del agente con su código secreto (lo deja el servicio en un archivo del grupo markai).
+DIRECCION=/var/lib/markai/direccion
+if [[ ! -r "$DIRECCION" ]]; then
+  notify-send "Markai OS" "El agente aún está arrancando o no tienes acceso. Prueba en unos segundos o reinicia la sesión." 2>/dev/null
+  exit 1
+fi
+exec xdg-open "$(cat "$DIRECCION")"

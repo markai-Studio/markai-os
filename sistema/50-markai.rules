@@ -1,0 +1,15 @@
+// Va a /etc/polkit-1/rules.d/. El usuario del agente (markai) solo puede ARRANCAR los servicios
+// la lista cerrada de acciones del sistema: markai-instalar@APP, markai-quitar@APP, markai-actualizar,
+// markai-controladores y markai-ia-bajar@(media|alta); y REINICIAR la IA (markai-ia) cuando la persona elige otra.
+// Nada más: ni otros servicios, ni pararlos, ni cambiar el sistema por otra vía.
+polkit.addRule(function (action, subject) {
+  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "markai" &&
+      action.lookup("verb") == "start" &&
+      /^(markai-(instalar|quitar)@[A-Za-z0-9.+_-]+|markai-actualizar|markai-controladores|markai-ia-bajar@(media|alta))\.service$/.test(action.lookup("unit"))) {
+    return polkit.Result.YES;
+  }
+  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "markai" &&
+      action.lookup("verb") == "restart" && action.lookup("unit") == "markai-ia.service") {
+    return polkit.Result.YES;
+  }
+});

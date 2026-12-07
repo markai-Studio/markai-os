@@ -1,0 +1,51 @@
+Piper es_ES-davefx-medium · la voz sin internet «rápida» de Markai OS (v3/sistema/voz_local.py)
+
+Elegida por JC el 26/11/2026 tras oír las muestras: la davefx reentrenada (09/11/2026), leída con los fonemas del
+español de Latinoamérica de espeak-ng («es-419», con seseo) y el ruido de su propia ficha (0,5 · 0,333).
+
+Voz: «davefx» (español, calidad media, un hablante, 22 050 Hz), de las voces de Piper (Rhasspy / Michael Hansen y la
+  Open Home Foundation), https://huggingface.co/rhasspy/piper-voices (es/es_ES/davefx/medium).
+  - Repositorio de voces: licencia MIT (metadato «license: mit» de rhasspy/piper-voices en Hugging Face).
+  - Cadena de esta versión (su ficha, MODEL_CARD, va al lado), comprobada el 26/11/2026:
+      Datos: los de Nabu Casa / Open Home Foundation, https://github.com/OHF-Voice/voice-datasets — CC0.
+      Entrenamiento: «Finetuned from the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD
+        and SDP». La base rdh: entrenada de cero, datos https://github.com/r-dh/dutch-vl-tts — CC0 1.0.
+    Toda la cadena es CC0 (dominio público) bajo el repositorio MIT: se puede distribuir en la ISO pública.
+  - OJO: la davefx que publica sherpa-onnx (tts-models/vits-piper-es_ES-davefx-medium) es la VIEJA, afinada sobre la
+    voz inglesa «lessac» (licencia de investigación de Blizzard 2013): esa no se usa.
+
+Fuente fija: rhasspy/piper-voices en Hugging Face, revisión 5ec43b186ef915a195d3ddbcfd9916e76c503c3f (24/11/2026; la
+  davefx reentrenada es su commit cf910fb59f1d, 09/11/2026):
+  https://huggingface.co/rhasspy/piper-voices/resolve/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/es/es_ES/davefx/medium/
+    es_ES-davefx-medium.onnx       63 221 984 B  sha256 d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07
+    es_ES-davefx-medium.onnx.json   6 175 B      sha256 7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256
+    MODEL_CARD                        418 B      sha256 2d55d0d84100cde9d9ed88866c2625c89d333a45507d88aa8bae40f6de94c134
+  Ficha: https://huggingface.co/rhasspy/piper-voices/blob/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/es/es_ES/davefx/medium/MODEL_CARD
+  Datos: https://github.com/OHF-Voice/voice-datasets · base rdh: https://github.com/r-dh/dutch-vl-tts
+
+Cambios (para que la lea sherpa-onnx; los hace voz_local.armar_piper, siempre los mismos bytes, en la fábrica de la ISO
+  y en la bajada tras actualizar):
+  - modelo.onnx = es_ES-davefx-medium.onnx sin tocar + al final los metadatos que pide sherpa (model_type=vits,
+    comment=piper, language=Spanish, voice=es-419, has_espeak=1, n_speakers=1, sample_rate=22050)
+      63 222 116 B  sha256 c69520ca218dfa887df2555b9132975d9f1273ec81edbaa88a19465812adb09a
+  - tokens.txt = «símbolo id» de su phoneme_id_map (los de un carácter, por id)
+      968 B  sha256 e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd
+  - MODEL_CARD, tal cual. Y los datos del español de espeak-ng (ver LICENCIA-espeak-ng.txt).
+  En el equipo: /usr/lib/markai/voz/piper (en la ISO, o bajado y comprobado tras actualizar por USB).
+
+Lo que NUNCA entra (voz_local.VETADAS, por su huella; lo comprueban la fábrica, el paso de root y la ISO):
+  - La es_MX-ald-medium que publica sherpa-onnx (la de b0b580f y del banco de voz): afinada sobre davefx vieja y esta
+    sobre «lessac» (licencia de investigación: https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html).
+      vits-piper-es_MX-ald-medium.tar.bz2  sha256 c60cf7bc853eb01a875fba0756523fecf9d9f46c763b19785d223fc981fb4fb6
+      su modelo.onnx                       sha256 b8198f4e0495029a686db2f7a7cb70bd4b3d6fe4300e3ee743d8a82602194389
+    En los equipos que ya la tenían (el Asus de pruebas), la actualización la quita (voz_local.py quitar-vieja) y la
+    bajada pone davefx.
+  - La ald reentrenada (HF, commit 4a409e3cbfd0, 17/11/2026; datos de rmcpantoja, The Unlicense, y base rdh CC0):
+    limpia, pero se come la primera palabra de cada frase, también con el Piper oficial (fallo del modelo).
+      es_MX-ald-medium.onnx  sha256 6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10
+
+Comprobado el 26/11/2026 (oído con el dictado Canary; la muestra que oyó JC es la misma voz y los mismos parámetros):
+  davefx dice bien la primera palabra: «Listo, ya abrí el correo.», «No encontré esa carpeta.», «Hola, soy Markái o
+  ese.», «Tienes tres mensajes nuevos…», «Voy a instalar el programa…». Acento de España con seseo (es-419).
+
+Motor: sherpa-onnx 1.13.8 (Apache-2.0), el mismo del dictado (LICENCIA-sherpa-onnx.txt).

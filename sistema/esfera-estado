@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# esfera-estado · lo espera la esfera del dock: dice «activa» o «quieta» en cuanto cambia (lo avisa `escuchar`).
+# Uso: esfera-estado <lo último que vio>. Bloqueado en una tubería no gasta nada; cada minuto vuelve por si acaso.
+D=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+[ -p "$D/markai-esfera.fifo" ] || mkfifo -m 600 "$D/markai-esfera.fifo" 2>/dev/null
+ahora=$(cat "$D/markai-esfera" 2>/dev/null || echo quieta)
+if [ "$ahora" = "${1:-}" ]; then
+  timeout 60 sh -c 'read l < "$0"' "$D/markai-esfera.fifo"
+  ahora=$(cat "$D/markai-esfera" 2>/dev/null || echo quieta)
+fi
+echo "$ahora"

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# markai-apps · ayudante del sistema: lo único con permisos para instalar o quitar aplicaciones.
+# El agente no tiene permisos; lo llama con pkexec después del ✅ del usuario.
+# Solo acepta un nombre de paquete limpio y solo usa las fuentes oficiales (las del sistema y Flathub).
+# Uso: markai-apps instalar|quitar NOMBRE · markai-apps actualizar|controladores sistema
+#      (MARKAI_SIMULAR=1 enseña la orden sin ejecutarla)
+set -euo pipefail
+
+accion="${1:-}"
+nombre="${2:-}"
+[[ $# -eq 2 ]] || { echo "Uso: markai-apps instalar|quitar NOMBRE" >&2; exit 2; }
+[[ "$accion" =~ ^(instalar|quitar|actualizar|controladores)$ ]] || { echo "Acción no permitida: $accion" >&2; exit 2; }
+# Mismo filtro que frenos.py: empieza por letra o número, sin espacios, barras ni símbolos de órdenes.
+[[ "$nombre" =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]{0,100}$ ]] || { echo "Nombre no válido: $nombre" >&2; exit 2; }
+
+hacer() { if [[ "${MARKAI_SIMULAR:-}" == "1" ]]; then echo "$*"; else "$@"; fi; }
+export DEBIAN_FRONTEND=noninteractive
+
+# Acciones sin nombre: poner todo al día y buscar controladores (solo fuentes ya configuradas).
+if [[ "$accion" == "actualizar" ]]; then
+  hacer apt-get update
+  hacer apt-get -y upgrade
+  command -v flatpak >/dev/null && hacer flatpak update --system --noninteractive -y
+  exit 0
+elif [[ "$accion" == "controladores" ]]; then
+  # Ubuntu tiene ubuntu-drivers; en Debian, isenkram busca el firmware que le falta al hardware conectado.
+  if command -v ubuntu-drivers >/dev/null; then
+    hacer ubuntu-drivers install
+  else
+    hacer apt-get update
+    hacer isenkram-autoinstall-firmware
+    # NVIDIA: solo el controlador que Debian da por bueno para ESTA tarjeta (isenkram mira su identificador; en una
+    # vieja sin soporte no sale nada y se queda el libre). Con arranque seguro activo, el controlador no cargaría y la
+    # pantalla podría quedarse en negro: entonces no se toca.
+    NVIDIA=$(isenkram-lookup 2>/dev/null | grep -E '^nvidia-' || true)
+    if [[ -n "$NVIDIA" ]]; then
+      if mokutil --sb-state 2>/dev/null | grep -qi 'enabled'; then
+        echo "Hay controlador de NVIDIA para tu tarjeta, pero el arranque seguro está activo: primero hay que desactivarlo en la BIOS." >&2
+        exit 4
+      fi
+      # shellcheck disable=SC2086
+      hacer apt-get install -y "linux-headers-$(dpkg --print-architecture)" $NVIDIA
+    fi
+  fi
+  exit 0
+fi
+
+# Con dos puntos o más y alguna mayúscula (org.videolan.VLC) es de Flathub; si no, de las fuentes del sistema (apt).
+if [[ "$nombre" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+\.[A-Za-z0-9_-]+$ && "$nombre" =~ [A-Z] ]]; then
+  if [[ "$accion" == "instalar" ]]; then
+    hacer flatpak install --system --noninteractive -y flathub "$nombre"
+  else
+    hacer flatpak uninstall --system --noninteractive -y "$nombre"
+  fi
+else
+  if [[ "$accion" == "instalar" ]]; then
+    # Solo lo que esté en las fuentes del sistema, que en Markai son solo las oficiales.
+    [[ "${MARKAI_SIMULAR:-}" == "1" ]] || apt-cache show -- "$nombre" >/dev/null 2>&1 || { echo "No está en las fuentes oficiales: $nombre" >&2; exit 3; }
+    hacer apt-get install -y --no-install-recommends -- "$nombre"
+  else
+    # «remove» y no «purge»: se guardan sus ajustes por si se vuelve a instalar.
+    hacer apt-get remove -y -- "$nombre"
+  fi
+fi

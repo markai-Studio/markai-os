@@ -1,0 +1,674 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""escuchar · el oído de Markai OS. Todo sin internet; el audio no se guarda.
+
+Dos disparadores, lo demás es igual (pasar a texto con Whisper, pedírselo al agente, contestar en voz alta):
+- Siempre activa: oye todo el rato, pero solo atiende las frases que empiezan por «Markai».
+- «Pulsa y habla» (Ctrl+Alt+Espacio): primera pulsación graba, segunda atiende.
+Uso: escuchar --siempre      (arranca con la sesión)
+     escuchar                (lo lanza el atajo de teclado)
+     escuchar --archivo X.wav (prueba sin micrófono)
+"""
+import collections
+import difflib
+import json
+import os
+import pathlib
+import queue
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import wave
+
+sys.path.insert(0, "/usr/lib/markai")
+from frenos import AVISO_CLAVE, dicta_clave  # noqa: E402
+from idioma import paso as nombre_paso, t  # noqa: E402
+
+OIDO = pathlib.Path("/usr/lib/markai/oido")
+DIRECCION = pathlib.Path("/var/lib/markai/direccion")
+CARPETA = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir()))
+PID = CARPETA / "markai-escucha.pid"
+GRABACION = CARPETA / "markai-escucha.wav"
+FRASE = CARPETA / "markai-frase.wav"  # la de la escucha siempre activa; se borra al momento
+# Pista para Whisper: solo el nombre. Con órdenes de ejemplo («Markai, deshaz eso») se las inventaba en el silencio,
+# el ruido o un zumbido (8 de 8, medido el 30/10): nunca poner órdenes aquí. Las formas «pone», «hace»… las corrige rutas.
+PISTA = "Markai, Markai OS."
+# Cómo suele oír Whisper el nombre al principio de la frase: se quita para quedarse con el pedido.
+NOMBRE = re.compile(r"^\s*(oye\s+)?(markai|mark\s?(?:ai|ay|ey|e|i)|marca\s?(?:ah[ií]|a\s?y|[eiy])|marcai|macai)\b[\s,.:]*",
+                    re.IGNORECASE)
+
+
+def parece_nombre(texto):
+    """¿Empieza como «Markai»? Manga ancha: el Whisper ligero lo oye a veces como «Paracaí» o «Macái».
+    Si parece, se confirma con el Whisper fiable antes de hacer nada."""
+    limpio = re.sub(r"[^a-zñ ]", " ", texto.lower().translate(str.maketrans("áéíóú", "aeiou"))).split()
+    candidatos = limpio[:1] + ["".join(limpio[:2])]
+    return any(difflib.SequenceMatcher(None, c, "markai").ratio() >= 0.6 for c in candidatos)
+
+
+def esfera_del_dock(estado):
+    """Sin tarjeta gráfica la esfera del dock está quieta y solo respira mientras Markai escucha, piensa o habla
+    (respirar siempre costaba un 5-12 % de un núcleo, medido el 31/10). Se le avisa por un archivo y una tubería
+    que `esfera-estado` espera sin gastar nada."""
+    ahora = "quieta" if estado == "fin" else "activa"
+    archivo = CARPETA / "markai-esfera"
+    try:
+        if archivo.exists() and archivo.read_text() == ahora:
+            return
+        archivo.write_text(ahora)
+        tubo = os.open(CARPETA / "markai-esfera.fifo", os.O_WRONLY | os.O_NONBLOCK)
+        os.write(tubo, b"\n")
+        os.close(tubo)
+    except OSError:
+        pass  # nadie esperando (o sin dock): no pasa nada
+
+
+class Cara:
+    """La pantalla entera que se vuelve el agente mientras escucha y habla (`pantalla`). Si no se puede mostrar,
+    todo sigue igual sin ella. Lo que la persona toca en ella (✅, «sigue de fondo») vuelve por `mensajes()`."""
+
+    def __init__(self):
+        self.proceso, self.botones, self.cola = None, False, queue.Queue()
+
+    def mandar(self, **orden):
+        if os.environ.get("MARKAI_SIN_PANTALLA"):
+            return
+        if "estado" in orden:
+            esfera_del_dock(orden["estado"])
+        if "estado" in orden and orden["estado"] != "fin":  # títulos y botones en el idioma de la persona
+            orden.setdefault("titulo", {"escucho": t("escucho"), "pienso": t("pienso"),
+                                        "permiso": t("permiso_titulo")}.get(orden["estado"], ""))
+            orden.setdefault("botones", {"si": t("permiso_si"), "no": t("permiso_no"), "fondo": t("trabajo_fondo")})
+        try:
+            if self.proceso is None or self.proceso.poll() is not None:
+                self.proceso = subprocess.Popen(["/usr/lib/markai/pantalla"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                text=True, stderr=subprocess.DEVNULL)
+                self.botones = False
+                threading.Thread(target=self._escuchar_pantalla, args=(self.proceso,), daemon=True).start()
+            self.proceso.stdin.write(json.dumps(orden) + "\n")
+            self.proceso.stdin.flush()
+        except OSError:
+            self.proceso = None
+
+    def _escuchar_pantalla(self, proceso):
+        for linea in proceso.stdout:
+            try:
+                datos = json.loads(linea)
+            except ValueError:
+                continue
+            if datos.get("lista"):
+                self.botones = bool(datos.get("botones"))
+            else:
+                self.cola.put(datos)
+
+    def mensajes(self):
+        while True:
+            try:
+                yield self.cola.get_nowait()
+            except queue.Empty:
+                return
+
+    def con_botones(self, espera=3):
+        """¿La pantalla puede enseñar botones (✅ dentro del agua)? Espera un poco a que arranque."""
+        limite = time.time() + espera
+        while self.abierta() and not self.botones and time.time() < limite:
+            time.sleep(0.1)
+        return self.abierta() and self.botones
+
+    def abierta(self):
+        return self.proceso is not None and self.proceso.poll() is None
+
+    def cerrar(self):
+        if self.abierta():
+            self.mandar(estado="fin")
+        self.proceso = None
+
+
+class CaraKWin:
+    """En KDE: la pantalla al hablar la dibuja el propio compositor (efecto «markai-superficie»), que tiene la
+    imagen real del escritorio. Este proceso le sirve el estado por 127.0.0.1 con un código y recibe lo que
+    la persona toca. Misma forma de uso que `Cara`."""
+
+    EFECTO = pathlib.Path("/usr/share/kwin/effects/markai-superficie")
+
+    def __init__(self):
+        self.estado = {"estado": "reposo", "titulo": "", "texto": "", "id": -1,
+                       "botones": {"si": t("permiso_si"), "no": t("permiso_no"), "fondo": t("trabajo_fondo")}}
+        self.voz, self.agudo, self.cuando = 0.0, 0.0, 0.0
+        self.cola, self.servidor = queue.Queue(), None
+
+    @classmethod
+    def disponible(cls):
+        return "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "") and cls.EFECTO.is_dir()
+
+    def _arrancar(self):
+        import http.server
+        import secrets
+        cara, codigo = self, secrets.token_urlsafe(18)
+
+        class Manejador(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _vale(self):
+                return f"c={codigo}" in self.path.split("?", 1)[-1]
+
+            def do_GET(self):
+                if not self._vale() or not self.path.startswith("/estado"):
+                    return self.send_error(403)
+                cuerpo = json.dumps({**cara.estado, **cara.sonido()}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(cuerpo)
+
+            def do_POST(self):
+                if not self._vale() or not self.path.startswith("/toque"):
+                    return self.send_error(403)
+                try:
+                    cara.cola.put(json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4000))))
+                except ValueError:
+                    pass
+                self.send_response(204)
+                self.end_headers()
+
+        self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
+        threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
+        puerto = str(self.servidor.server_address[1])
+        for clave, valor in (("Puerto", puerto), ("Codigo", codigo)):
+            subprocess.run(["kwriteconfig6", "--file", "kwinrc", "--group", "Effect-markai-superficie",
+                            "--key", clave, valor], capture_output=True)
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", "--object-path", "/Effects",
+                        "--method", "org.kde.kwin.Effects.reconfigureEffect", "markai-superficie"], capture_output=True)
+
+    def sonido(self):
+        """Volumen y agudos de ahora mismo: al hablar Markai, de la huella de su voz; al escucharte, del micrófono."""
+        if self.estado["estado"] == "hablo":
+            try:
+                h = json.loads((CARPETA / "markai-huella.json").read_text())
+                i = int((time.time() - h["inicio"]) / h["paso"])
+                if 0 <= i < len(h["fuerte"]):
+                    return {"fuerte": h["fuerte"][i], "agudo": h["agudo"][i]}
+            except (OSError, ValueError, KeyError):
+                pass
+            return {"fuerte": 0, "agudo": 0}
+        apagado = max(0.0, 1 - (time.time() - self.cuando) * 4)
+        return {"fuerte": round(self.voz * apagado, 3), "agudo": round(self.agudo * apagado, 3)}
+
+    def mandar(self, **orden):
+        if os.environ.get("MARKAI_SIN_PANTALLA"):
+            return
+        if "estado" in orden:
+            esfera_del_dock(orden["estado"])
+        if self.servidor is None:
+            self._arrancar()
+        if "nivel" in orden:
+            self.voz, self.agudo, self.cuando = float(orden["nivel"]), float(orden.get("agudo", 0)), time.time()
+        if orden.get("estado") == "fin":
+            self.estado.update(estado="reposo", titulo="", texto="", id=-1)
+        elif "estado" in orden:
+            self.estado["estado"] = orden["estado"]
+            self.estado["titulo"] = orden.get("titulo", {"escucho": t("escucho"), "pienso": t("pienso"),
+                                                         "permiso": t("permiso_titulo")}.get(orden["estado"], ""))
+            self.estado["id"] = orden.get("id", -1)
+        if "texto" in orden:
+            self.estado["texto"] = orden["texto"]
+
+    def mensajes(self):
+        while True:
+            try:
+                yield self.cola.get_nowait()
+            except queue.Empty:
+                return
+
+    def con_botones(self, espera=3):
+        return True
+
+    def abierta(self):
+        return self.estado["estado"] != "reposo"
+
+    def cerrar(self):
+        self.mandar(estado="fin")
+
+
+CARA = CaraKWin() if CaraKWin.disponible() else Cara()
+
+
+def avisar(texto):
+    subprocess.run(["notify-send", "-a", "Markai OS", "Markai OS", texto], check=False)
+
+
+def sin_marcas(texto):
+    """La IA a veces escribe con formato (**negrita**, `código`, # títulos): en voz y en grande sobra."""
+    texto = re.sub(r"[*_`#]+", "", texto)
+    return re.sub(r"^\s*[-•]\s+", "", texto, flags=re.M).strip()
+
+
+def hablar(texto):
+    texto = sin_marcas(texto)
+    try:
+        if subprocess.run(["/usr/lib/markai/decir", texto], capture_output=True, timeout=120).returncode == 0:
+            return
+        subprocess.run(["spd-say", "-l", "es", "-w", texto], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # sin voz sigue funcionando: la respuesta también se ve en la pantalla
+
+
+def microfono():
+    """Nombre del micrófono de verdad, o None. Sin esto, pw-record graba lo que sale por el altavoz
+    (y Markai acabaría oyéndose a sí misma)."""
+    try:
+        nodos = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=10).stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    for nodo in nodos:
+        props = nodo.get("info", {}).get("props", {}) or {}
+        if props.get("media.class") == "Audio/Source" and props.get("node.name"):
+            return props["node.name"]
+    return None
+
+
+def oir(wav, modelo="modelo.bin"):
+    """Pasa el audio a texto. «modelo.bin» es el fiable; «rapido.bin», el ligero para reconocer el nombre."""
+    # Whisper mira siempre 30 s de audio; una orden dura 2-6 s. Mirar solo lo que dura (con margen) la entiende
+    # igual y de 3 s pasa a menos de 1 s (medido el 29/10). Por debajo de ~50 por segundo de audio se estropea.
+    try:
+        with wave.open(str(wav)) as w:
+            segundos = w.getnframes() / w.getframerate()
+        contexto = ["-ac", str(min(1500, max(256, (int(segundos * 50 * 1.2) // 64 + 2) * 64)))]
+    except (OSError, wave.Error, ZeroDivisionError):
+        contexto = []
+    hecho = subprocess.run([str(OIDO / "whisper-cli"), "-m", str(OIDO / modelo), "-l", "es", "-nt", *contexto,
+                            "--prompt", PISTA, "-f", str(wav)], capture_output=True, text=True, check=False)
+    # Whisper marca el silencio y los ruidos entre corchetes ([SILENCIO], [Susurro]…): no son palabras.
+    return " ".join(re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", hecho.stdout).split())
+
+
+def detector_de_nombre():
+    """Detector ligero de «Markai» (sherpa-onnx, palabra clave sin entrenar, ~1 % de un núcleo): escucha siempre y
+    solo despierta a Whisper cuando cree oír el nombre. Medido (30/10): 30/30 con voz sintética; se confunde con
+    frases parecidas 5 de 45, que luego Whisper descarta. Sin él (o si falla), todo sigue como antes."""
+    modelo = OIDO / "kws"
+    if not (modelo / "tokens.txt").exists():
+        return None
+    try:
+        sys.path.insert(0, "/usr/lib/markai/voz/py")
+        import sherpa_onnx
+        return sherpa_onnx.KeywordSpotter(
+            tokens=str(modelo / "tokens.txt"), encoder=str(next(modelo.glob("encoder*.int8.onnx"))),
+            decoder=str(next(modelo.glob("decoder*.int8.onnx"))), joiner=str(next(modelo.glob("joiner*.int8.onnx"))),
+            keywords_file=str(modelo / "palabra-markai.txt"), num_threads=1, provider="cpu")
+    except Exception:
+        return None
+
+
+def es_orden_conocida(texto):
+    """¿Casa entero con una ruta rápida, una plantilla o una ruta aprendida? (las rutas viven en el agente)."""
+    if not texto or len(texto.split()) < 2:
+        return False
+    try:
+        if "/usr/lib/markai" not in sys.path:
+            sys.path.append("/usr/lib/markai")
+        import rutas
+        return rutas.buscar(texto) is not None
+    except Exception:
+        return False
+
+
+def entender(wav):
+    rapido = NOMBRE.sub("", oir(wav, "rapido.bin")).strip()
+    return rapido if es_orden_conocida(rapido) else NOMBRE.sub("", oir(wav)).strip()
+
+
+def describir_paso(texto):
+    nombre, _, resto = texto.partition(" ")
+    try:
+        args = json.loads(resto)
+    except ValueError:
+        args = {}
+    detalle = next((str(args[k]) for k in ("nombre", "archivo", "consulta", "red", "destino") if args.get(k)), "")
+    return f"{nombre_paso(nombre)} {detalle}".strip()
+
+
+def describir_permiso(evento):
+    """Lo que pide, en una frase que entienda cualquiera."""
+    herramienta = (re.search(r"«(\w+)»", evento.get("texto", "")) or [None, ""])[1]
+    a = evento.get("args", {})
+    frases = {
+        "borrar": t("permiso_borrar", archivo=a.get("archivo", "")),
+        "mover": t("permiso_borrar", archivo=a.get("origen", "")),
+        "enviar_correo": t("permiso_correo", para=a.get("para", ""), asunto=a.get("asunto", "")),
+        "quitar_app": t("permiso_quitar", nombre=a.get("nombre", "")),
+        "preguntar_ia_grande": t("permiso_ia_grande"),
+    }
+    return frases.get(herramienta) or evento.get("texto", t("permiso_generico"))
+
+
+def hablar_sin_esperar(texto):
+    try:
+        subprocess.Popen(["/usr/lib/markai/decir", sin_marcas(texto)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def oir_si_o_no(segundos=4):
+    """Escucha la respuesta a una pregunta de confirmación: True (sí), False (no) o None (no se entiende).
+    Pruebas: MARKAI_RESPUESTA=archivo.wav hace de respuesta."""
+    archivo = os.environ.get("MARKAI_RESPUESTA")
+    if not archivo:
+        fuente = microfono()
+        if not fuente:
+            return None
+        archivo = str(CARPETA / "markai-respuesta.wav")
+        try:
+            subprocess.run(["pw-record", "--target", fuente, "--rate", "16000", "--channels", "1", archivo],
+                           timeout=segundos, capture_output=True)
+        except subprocess.TimeoutExpired:
+            pass
+    try:
+        oido = oir(pathlib.Path(archivo), "rapido.bin").lower()
+    finally:
+        if not os.environ.get("MARKAI_RESPUESTA"):
+            pathlib.Path(archivo).unlink(missing_ok=True)
+    oido = re.sub(r"[¿?¡!.,]", " ", oido)
+    if re.search(rf"\b({t('palabras_no')})\b", oido):
+        return False
+    if re.search(rf"\b({t('palabras_si')})\b", oido):
+        return True
+    return None
+
+
+def pantalla_bloqueada():
+    """¿Está bloqueada la sesión? Con la pantalla bloqueada no se hace nada (S3)."""
+    sesion = os.environ.get("XDG_SESSION_ID")
+    if not sesion:
+        return False
+    hecho = subprocess.run(["loginctl", "show-session", sesion, "-p", "LockedHint", "--value"],
+                           capture_output=True, text=True)
+    return hecho.stdout.strip() == "yes"
+
+
+def pedir_al_agente(texto):
+    """Manda el pedido al agente (con su código secreto), enseña lo que va haciendo y espera la respuesta."""
+    base, token = DIRECCION.read_text().strip().split("/?t=")
+
+    def api(ruta, cuerpo=None):
+        r = urllib.request.Request(base + ruta, method="POST" if cuerpo else "GET", data=json.dumps(cuerpo).encode() if cuerpo else None,
+                                   headers={"X-Markai-Token": token, "Content-Type": "application/json"})
+        with urllib.request.urlopen(r, timeout=30) as f:
+            return json.load(f)
+
+    visto = len(api("/api/eventos?desde=0")["eventos"])
+    api("/api/pedido", {"texto": texto})
+    respuestas, pidiendo, avisado_lento, pasos = [], None, False, 0
+    inicio = time.time()
+    limite = inicio + 600
+    while time.time() < limite:
+        eventos = api(f"/api/eventos?desde={visto}")["eventos"]
+        visto += len(eventos)
+        for e in eventos:
+            if e["tipo"] == "respuesta":
+                respuestas.append(e["texto"])
+            elif e["tipo"] == "paso":
+                pasos += 1
+                CARA.mandar(estado="trabajo", titulo=t("trabajo_paso", n=pasos), texto=describir_paso(e["texto"]))
+            elif e["tipo"] == "pide_ok" and pidiendo is None and e.get("modo") == "voz":
+                # Cambio normal del sistema: basta un «sí» hablado (o el botón). JC, 27/10.
+                pidiendo = e.get("id")
+                pregunta = t(f"confirmar_{e.get('herramienta', '')}", **e.get("args", {}))
+                if pregunta.startswith("confirmar_"):
+                    pregunta = t("confirmar_generico")
+                CARA.mandar(estado="permiso", texto=pregunta, id=pidiendo)
+                hablar(pregunta)
+                si = oir_si_o_no()
+                if si is not None:
+                    api("/api/aprobar", {"id": pidiendo, "ok": si})
+                else:
+                    hablar_sin_esperar(t("confirmar_pista"))
+            elif e["tipo"] == "pide_ok" and pidiendo is None:
+                pidiendo = e.get("id")
+                if CARA.con_botones():  # lo irreversible o de fuera: solo tocando la pantalla, nunca por voz
+                    CARA.mandar(estado="permiso", titulo=t("permiso_titulo"), texto=describir_permiso(e), id=pidiendo,
+                                botones={"si": t("permiso_si"), "no": t("permiso_no")})
+                    hablar_sin_esperar(t("permiso_pregunta"))
+                else:  # sin pantalla de agua: la ventana del agente
+                    CARA.cerrar()
+                    subprocess.Popen(["/usr/lib/markai/abrir"])
+                    hablar(t("permiso_ventana"))
+            elif e["tipo"] == "decision":
+                pidiendo = None
+                CARA.mandar(estado="pienso", texto="")
+            elif e["tipo"] == "bloqueado":
+                respuestas.append(e["texto"])
+        for m in CARA.mensajes():
+            if "decision" in m and pidiendo is not None and m.get("id") == pidiendo:
+                api("/api/aprobar", {"id": pidiendo, "ok": m["decision"] is True})
+            elif m.get("cerrar") and pidiendo is not None:  # cerró la pantalla sin decidir: es un «no»
+                api("/api/aprobar", {"id": pidiendo, "ok": False})
+        if not avisado_lento and pidiendo is None and time.time() - inicio > 6:
+            avisado_lento = True
+            hablar_sin_esperar(t("tarda"))
+        if any(e["tipo"] == "listo" for e in eventos):
+            break
+        time.sleep(0.4)
+    return " ".join(respuestas) or t("no_terminado")
+
+
+def atender(wav=None, texto=None):
+    if pantalla_bloqueada():  # nadie puede mandar nada con la pantalla bloqueada (ni la tele)
+        return hablar(t("bloqueada"))
+    texto = entender(wav) if texto is None else texto
+    if dicta_clave(texto):  # una contraseña dicha en voz alta no sale de aquí: ni a la IA, ni a la pantalla
+        CARA.mandar(estado="hablo", texto=AVISO_CLAVE)
+        hablar(AVISO_CLAVE)
+        return CARA.cerrar()
+    if not texto:
+        CARA.mandar(estado="hablo", texto=t("no_entendido"))
+        hablar(t("no_entendido"))
+        return CARA.cerrar()
+    CARA.mandar(estado="pienso", texto=f"«{texto}»")
+    try:
+        respuesta = pedir_al_agente(texto)
+    except (OSError, ValueError):  # el agente no responde: se dice, y la escucha sigue viva
+        respuesta = t("agente_caido")
+    CARA.mandar(estado="hablo", texto=sin_marcas(respuesta))
+    hablar(respuesta)
+    CARA.cerrar()
+
+
+def depurar(descartadas, bloques, pedido=None):
+    """Solo en pruebas (MARKAI_DEPURAR=1; en la ISO viene apagado). Regla de privacidad: de lo que no es para
+    Markai solo se cuenta cuántas frases hubo; su contenido no se escribe nunca, en ningún sitio."""
+    if pedido is None:
+        descartadas += 1
+        if os.environ.get("MARKAI_DEPURAR"):
+            print(f"descartada · {descartadas} en total", file=sys.stderr, flush=True)
+    elif os.environ.get("MARKAI_DEPURAR"):
+        print(f"para Markai ({bloques * 0.032:.1f} s) · «{pedido}»", file=sys.stderr, flush=True)
+    return descartadas
+
+
+def hacer_tin(ruta, np):
+    """Un «tin» corto y suave (dos notas que se apagan): suena al reconocer «Markai»."""
+    t = np.arange(int(16000 * 0.22)) / 16000
+    onda = (np.sin(2 * np.pi * 880 * t) + 0.6 * np.sin(2 * np.pi * 1320 * t)) * np.exp(-t * 18) * 0.25
+    with wave.open(str(ruta), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((onda * 32767).astype("<i2").tobytes())
+
+
+def siempre():
+    """Escucha siempre activa. Un detector de voz (Silero, sin internet) corta las frases; el Whisper ligero mira
+    si empiezan por «Markai». Lo que no va dirigido a Markai se descarta al momento, sin pasarlo al agente."""
+    sys.path.insert(0, "/usr/lib/markai/voz/py")
+    import numpy as np
+    import onnxruntime
+
+    vad = onnxruntime.InferenceSession(str(OIDO / "vad.onnx"))
+    kws = detector_de_nombre()  # el que escucha «Markai» gastando casi nada (o None: entonces, como antes)
+    si = CARPETA / "markai-si.wav"  # el «¿Sí?» preparado de antemano: suena al momento
+    subprocess.run(["/usr/lib/markai/decir", "--guardar", str(si), t("si")], capture_output=True)
+    tin = CARPETA / "markai-tin.wav"  # el «tin» de «te he oído»
+    hacer_tin(tin, np)
+    parcial = CARPETA / "markai-parcial.wav"
+    bloque_bytes = 1024  # 512 muestras de 16 kHz = 32 ms
+    esperando_hasta = 0.0  # tras un «Markai» a secas, la frase siguiente es el pedido
+    sin_micro_avisado = False
+    descartadas = 0
+    prueba = os.environ.get("MARKAI_ENTRADA")  # pruebas: un .wav de 16 kHz mono hace de micrófono
+    audio_prueba = wave.open(prueba) if prueba else None
+    while audio_prueba != "fin":
+        if audio_prueba:
+            grabadora = None
+            leer = lambda n: audio_prueba.readframes(n // 2)  # noqa: E731
+        else:
+            fuente = microfono()
+            if not fuente:
+                if not sin_micro_avisado:  # E3: decirlo una vez (y otra si vuelve a faltar después de haberlo)
+                    sin_micro_avisado = True
+                    avisar(t("sin_microfono"))
+                    hablar(t("sin_microfono"))
+                time.sleep(5)  # no hay micrófono (aún): se vuelve a mirar
+                continue
+            sin_micro_avisado = False
+            grabadora = subprocess.Popen(["pw-record", "--target", fuente, "--raw", "--rate", "16000", "--channels", "1",
+                                          "--format", "s16", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            leer = grabadora.stdout.read
+        estado, contexto = np.zeros((2, 1, 128), np.float32), np.zeros((1, 64), np.float32)
+        antes = collections.deque(maxlen=10)  # 0,3 s previos: el detector se da cuenta un poco tarde
+        frase, silencio, avisada, vistazo = [], 0, False, 40
+        nombre_oido = kws is None  # sin detector, se mira siempre con Whisper (lo de antes)
+        flujo = kws.create_stream() if kws else None
+        while True:
+            bloque = leer(bloque_bytes)
+            if len(bloque) < bloque_bytes:
+                if audio_prueba:
+                    audio_prueba = "fin"
+                    break
+                time.sleep(2)  # el micrófono no está (aún): se reintenta
+                break
+            x = np.frombuffer(bloque, "<i2").astype(np.float32)[None] / 32768
+            if flujo is not None and not nombre_oido:
+                flujo.accept_waveform(16000, x[0])
+                while kws.is_ready(flujo):
+                    kws.decode_stream(flujo)
+                    if kws.get_result(flujo):
+                        nombre_oido = True  # parece «Markai»: ahora sí lo confirma Whisper
+            entrada = np.concatenate([contexto, x], axis=1)
+            contexto = entrada[:, -64:]
+            prob, estado = vad.run(None, {"input": entrada, "state": estado, "sr": np.array(16000, np.int64)})
+            hay_voz = prob[0][0] > 0.5
+            if CARA.abierta():
+                if time.time() > esperando_hasta and not frase:
+                    CARA.cerrar()  # dijo «Markai» y nada más
+                else:
+                    espectro = np.abs(np.fft.rfft(x[0]))
+                    CARA.mandar(nivel=min(1.0, float(np.sqrt(np.mean(x ** 2))) * 8),
+                                agudo=float(espectro[64:192].sum() / (espectro.sum() or 1)))  # 2–6 kHz
+            if not frase:
+                if hay_voz:
+                    frase = list(antes) + [bloque]
+                else:
+                    antes.append(bloque)
+                continue
+            frase.append(bloque)
+            silencio = 0 if hay_voz else silencio + 1
+            # «Escucho» al instante (principio 1a): a 1,3 s de frase se mira si empieza por «Markai», sin esperar
+            # a que termine. Si lo es, la pantalla se vuelve agua y va escribiendo lo que entiende.
+            esperando = time.time() < esperando_hasta
+            if len(frase) >= vistazo and (avisada or esperando or (vistazo < 130 and nombre_oido)):
+                vistazo += 47  # el siguiente, 1,5 s después
+                with wave.open(str(parcial), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(16000)
+                    w.writeframes(b"".join(frase))
+                oido = oir(parcial, "rapido.bin")
+                parcial.unlink(missing_ok=True)
+                if not avisada and not esperando and (NOMBRE.match(oido) or parece_nombre(oido)):
+                    avisada = True
+                    subprocess.Popen(["pw-play", str(tin)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if avisada or esperando:
+                    CARA.mandar(estado="escucho", texto=NOMBRE.sub("", oido).strip())
+            if silencio > 31 or len(frase) > 470:  # 1 s de silencio, o 15 s como mucho
+                break
+        if grabadora:
+            grabadora.kill()  # no se oye a sí mismo mientras piensa y contesta; luego empieza limpio
+            grabadora.wait()
+        if len(frase) < 15:  # menos de medio segundo: ruido
+            continue
+        with wave.open(str(FRASE), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(b"".join(frase))
+        try:
+            # El detector no oyó «Markai»: no era para Markai. Salvo frases muy cortas (un «Markai» a secas, que el
+            # detector a veces no pilla solo): esas, que gastan poco, las mira igualmente el oído rápido.
+            if not nombre_oido and not avisada and time.time() >= esperando_hasta and len(frase) - silencio > 47:
+                descartadas = depurar(descartadas, len(frase))
+                continue
+            rapido = oir(FRASE, "rapido.bin")
+            if avisada or NOMBRE.match(rapido) or parece_nombre(rapido):
+                # Orden conocida y exacta con el oído rápido (una ruta o una plantilla): se hace ya, sin la pasada
+                # del oído fiable, que en un PC modesto cuesta segundos. Un error del rápido casi nunca casa entero.
+                orden = NOMBRE.sub("", rapido).strip()
+                fiable = rapido if NOMBRE.match(rapido) and es_orden_conocida(orden) else oir(FRASE)
+                if not NOMBRE.match(fiable):
+                    descartadas = depurar(descartadas, len(frase))
+                    if avisada:
+                        CARA.cerrar()  # parecía «Markai» y no lo era
+                    continue  # no era para Markai
+                pedido = NOMBRE.sub("", fiable).strip()
+                depurar(descartadas, len(frase), pedido)
+                if len(pedido.split()) < 2:  # solo ha dicho «Markai»
+                    CARA.mandar(estado="escucho")
+                    try:
+                        subprocess.run(["pw-play", str(si)], capture_output=True, timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    esperando_hasta = time.time() + 8
+                    continue
+                atender(texto=pedido)
+            elif time.time() < esperando_hasta:
+                esperando_hasta = 0.0
+                depurar(descartadas, len(frase), "(pedido tras «Markai»)")
+                atender(FRASE)
+            else:
+                descartadas = depurar(descartadas, len(frase))
+                if avisada:
+                    CARA.cerrar()
+        finally:
+            FRASE.unlink(missing_ok=True)
+
+
+def main():
+    if sys.argv[1:] == ["--siempre"]:
+        return siempre()
+    if len(sys.argv) == 3 and sys.argv[1] == "--archivo":
+        return atender(pathlib.Path(sys.argv[2]))
+    if PID.exists():  # segunda pulsación: parar y atender
+        try:
+            os.kill(int(PID.read_text()), signal.SIGINT)
+        except (ProcessLookupError, ValueError):
+            pass
+        PID.unlink(missing_ok=True)
+        time.sleep(0.3)
+        return atender(GRABACION)
+    fuente = microfono()
+    if not fuente:
+        return avisar(t("sin_microfono"))
+    grabadora = subprocess.Popen(["pw-record", "--target", fuente, "--rate", "16000", "--channels", "1", str(GRABACION)])
+    PID.write_text(str(grabadora.pid))
+    avisar(t("pulsa_y_habla"))
+
+
+if __name__ == "__main__":
+    main()

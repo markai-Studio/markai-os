@@ -1,0 +1,54 @@
+# Plantillas de frases (formato hassil, el de Home Assistant): pedidos de oficina que van directos a su acción,
+# sin pasar por la IA. Una frase tiene que casar entera; si no, la piensa la IA. Las acciones pasan por los frenos.
+# Sintaxis: (a|b) alternativas · [x] opcional · {hueco} lo que dice la persona.
+language: es
+intents:
+  EscribirLista:
+    data:
+      - sentences:
+          - "(haz|hazme|crea|créame|escribe|apunta) una lista [de la compra|de tareas|de cosas] con {contenido} en {archivo}"
+          - "(haz|hazme|crea|créame) {archivo} con {contenido}"
+  Anadir:
+    data:
+      - sentences:
+          - "(añade|añádele|apunta|agrega|pon) {texto} (a|en) {archivo} [sin (quitar|borrar) lo que [ya] (tiene|hay)]"
+  MoverVarios:
+    data:
+      - sentences:
+          - "mueve (las|los|todas las|todos los) {tipo} de {quien} a [una] [carpeta] [nueva] {destino}"
+  Mover:
+    data:
+      - sentences:
+          - "(mueve|lleva) {origen} a [la carpeta] {destino}"
+  Renombrar:
+    data:
+      - sentences:
+          - "(renombra|cámbiale el nombre a|cambia el nombre de) {origen} (a|por) {destino}"
+  Copiar:
+    data:
+      - sentences:
+          - "(copia|duplica) {origen} (a|en|como) {destino}"
+  Ordenar:
+    data:
+      - sentences:
+          - "ordena [alfabéticamente] [las líneas de] {archivo} [alfabéticamente]"
+          - "crea {destino} con (los|las) {que} de {archivo} ordenad(o|a)s [alfabéticamente]"
+  Leer:
+    data:
+      - sentences:
+          - "(lee|léeme|enséñame lo que pone en|qué pone en|qué dice) {archivo}"
+  Listar:
+    data:
+      - sentences:
+          - "qué hay en [la carpeta] {carpeta}"
+          - "(lista|enséñame) [la carpeta] {carpeta}"
+lists:
+  contenido: {wildcard: true}
+  texto: {wildcard: true}
+  archivo: {wildcard: true}
+  carpeta: {wildcard: true}
+  origen: {wildcard: true}
+  destino: {wildcard: true}
+  tipo: {wildcard: true}
+  quien: {wildcard: true}
+  que: {wildcard: true}

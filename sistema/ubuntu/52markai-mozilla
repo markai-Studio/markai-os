@@ -1,0 +1,9 @@
+// Va a /etc/apt/apt.conf.d/52markai-mozilla. Firefox viene del repositorio de Mozilla (packages.mozilla.org), no de
+// Ubuntu: sin esto, los parches de seguridad automáticos (unattended-upgrades) solo cogían los de Ubuntu y el
+// navegador, lo más expuesto del equipo, se quedaba sin parches (auditoría 22/11).
+// El «Origin» de su Release no es fijo (namespaces/moz-fx-productdelivery-…/repositories/mozilla, visto el 22/11):
+// se reconoce por el sitio y la suite, que sí lo son. Lo que baja de ahí ya va firmado con su llave fijada
+// (hacer-iso-ubuntu.sh comprueba su huella).
+Unattended-Upgrade::Origins-Pattern {
+	"site=packages.mozilla.org,a=mozilla";
+};

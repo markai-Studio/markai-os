@@ -1,0 +1,95 @@
+// Arranque de Markai OS: el «amanecer» (rediseño 14/11; antes, la esfera con satélites se veía pobre y vacía).
+// Negro → un punto de luz en el centro → se abre en la esfera (1,6 s, una sola vez) → reposo vivo en bucle.
+// Detrás, un resplandor amplio y quieto que tiñe la pantalla sin ocuparla: eso da presencia.
+// La esfera mide ≈ 25 % del alto (192 px en pantallas de menos de 1000 px de alto, 256 en las demás) y nunca se
+// encoge (nítida, JC 06/11). En 4K sin escala del sistema se dobla (lo único que se escala).
+//
+// Las imágenes salen de hacer-cuadros.mjs (el mismo shader de la esfera del escritorio). Si cambias allí FPS, INTRO o
+// BUCLE, cámbialos también aquí.
+// Coste (Plymouth dibuja con el procesador): solo se repinta el cuadro de la esfera cuando cambia (20 por segundo);
+// el resplandor se pinta una vez y solo se repinta 10 veces por segundo durante el segundo en que se enciende.
+FPS = 20;
+INTRO = 32;   // cuadros del amanecer (000–031)
+BUCLE = 60;   // cuadros del reposo en bucle (032–091)
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+ancho = Window.GetWidth();
+alto = Window.GetHeight();
+if (alto < 1000) { esf = 192; lado = 228; prefijo = "esfera192-"; nombre_luz = "resplandor192.png"; }
+else { esf = 256; lado = 304; prefijo = "esfera-"; nombre_luz = "resplandor-256.png"; }
+grande = 1;
+if (alto >= 1800) grande = 2;
+
+imagen_luz = Image(nombre_luz);
+if (grande > 1) imagen_luz = imagen_luz.Scale(imagen_luz.GetWidth() * grande, imagen_luz.GetHeight() * grande);
+luz = Sprite(imagen_luz);
+luz.SetX(Window.GetX() + ancho / 2 - imagen_luz.GetWidth() / 2);
+luz.SetY(Window.GetY() + alto / 2 - imagen_luz.GetHeight() / 2);
+luz.SetZ(5);
+luz.SetOpacity(0);
+
+total = INTRO + BUCLE;
+for (i = 0; i < total; i++) {
+  if (i < 10) n = "00" + i; else n = "0" + i;
+  marco[i] = Image(prefijo + n + ".png");
+  if (grande > 1) marco[i] = marco[i].Scale(lado * grande, lado * grande);
+}
+lado = lado * grande;
+esf = esf * grande;
+esfera = Sprite(marco[0]);
+esfera.SetX(Window.GetX() + ancho / 2 - lado / 2);
+esfera.SetY(Window.GetY() + alto / 2 - lado / 2);
+esfera.SetZ(10);
+
+// Plymouth refresca a 50 por segundo; la animación va a 20 y solo se cambia la imagen cuando toca
+cuenta = 0;
+actual = 0;
+luz_lista = 0;
+fun refrescar() {
+  cuenta++;
+  c = Math.Int(cuenta * FPS / 50);
+  if (c < INTRO) k = c; else k = INTRO + (c - INTRO) % BUCLE;
+  if (k != actual) { esfera.SetImage(marco[k]); actual = k; }
+  // el resplandor se enciende mientras la esfera se abre (0,6 → 1,6 s), con curva suave, 10 veces por segundo
+  if (luz_lista == 0 && cuenta % 5 == 0) {
+    s = (cuenta / 50 - 0.6) / 1.0;
+    if (s < 0) s = 0;
+    if (s >= 1) { s = 1; luz_lista = 1; }
+    luz.SetOpacity(1 - (1 - s) * (1 - s));
+  }
+}
+Plymouth.SetRefreshFunction(refrescar);
+
+// Disco cifrado: la contraseña se pide aquí, debajo de la esfera, con puntos
+texto_clave = Sprite();
+puntos = Sprite();
+fun pedir_clave(pregunta, cuantos) {
+  texto_clave.SetImage(Image.Text("Contraseña del disco", 1, 1, 1, 0.8, "Schibsted Grotesk 14"));
+  texto_clave.SetX(Window.GetX() + ancho / 2 - texto_clave.GetImage().GetWidth() / 2);
+  texto_clave.SetY(Window.GetY() + alto / 2 + esf / 2 + 40);
+  texto_clave.SetZ(20);
+  marcas = "";
+  for (j = 0; j < cuantos; j++) marcas += "•";
+  puntos.SetImage(Image.Text(marcas + " ", 0.5, 0.69, 0.91, 1, "Schibsted Grotesk 18"));
+  puntos.SetX(Window.GetX() + ancho / 2 - puntos.GetImage().GetWidth() / 2);
+  puntos.SetY(texto_clave.GetY() + 40);
+  puntos.SetZ(20);
+  texto_clave.SetOpacity(1);
+  puntos.SetOpacity(1);
+}
+fun normal() {
+  texto_clave.SetOpacity(0);
+  puntos.SetOpacity(0);
+}
+Plymouth.SetDisplayPasswordFunction(pedir_clave);
+Plymouth.SetDisplayNormalFunction(normal);
+
+// Al terminar no hay logo ni corte: la esfera y su resplandor siguen en el centro y la entrada los recoge ahí mismo
+// (JC, 31/10). Si el arranque fue tan corto que el amanecer no acabó, se completa de golpe.
+fun salir() {
+  if (actual < INTRO) esfera.SetImage(marco[INTRO]);
+  luz.SetOpacity(1);
+}
+Plymouth.SetQuitFunction(salir);

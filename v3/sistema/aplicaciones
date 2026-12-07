@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""aplicaciones · abre «Aplicaciones» (JC 03/12: «estas cosas requieren varios caminos»): la lanza Preferencias
+(markai-aplicaciones.desktop) y el «Desinstalar…» del clic derecho del dock (markai-aplicaciones-abrir.desktop, con
+«markai-aplicaciones:<app>»). Es la ventanita con las apps que puso la persona, cada una con «Desinstalar».
+
+Se presenta al núcleo como «aplicaciones» y le pide {"tipo": "aplicaciones.abre"} (con "marcar": la app del dock): el
+núcleo manda a la cara la lista y la cara dibuja la ventana. No quita nada ni lleva pedidos: desinstalar es el botón de
+esa ventana (de la cara), que pasa por los frenos como la voz. Así, aunque otro programa abra esta dirección, lo más
+que consigue es enseñar la ventana. Con la pantalla bloqueada o sin cara, el núcleo no la abre. Errores: al registro.
+"""
+import json
+import os
+import re
+import socket
+import sys
+import urllib.parse
+
+APP = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,119}")
+
+
+def ruta_socket():
+    base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.environ.get("MARKAI_NUCLEO") or os.path.join(base, "markai", "nucleo.sock")
+
+
+def marcar(argv):
+    """«markai-aplicaciones:md.obsidian.Obsidian» (o el id suelto) → «md.obsidian.Obsidian»; lo raro, nada."""
+    texto = urllib.parse.unquote(str(argv[0] if argv else "")).strip()
+    texto = re.sub(r"^markai-aplicaciones:/*", "", texto).rsplit("/", 1)[-1].removesuffix(".desktop")
+    return texto if APP.fullmatch(texto) else ""
+
+
+def main(argv):
+    pide = {"tipo": "aplicaciones.abre"}
+    if marcar(argv):
+        pide["marcar"] = marcar(argv)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+        c.settimeout(5)
+        c.connect(ruta_socket())
+        c.sendall((json.dumps({"tipo": "hola", "soy": "aplicaciones"}) + "\n").encode())
+        c.sendall((json.dumps(pide) + "\n").encode())
+        try:
+            c.recv(4096)   # el «listo» del núcleo: ya leyó lo nuestro
+        except OSError:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except OSError as e:
+        print(f"aplicaciones: sin núcleo ({e!r})", file=sys.stderr)
+        sys.exit(0)

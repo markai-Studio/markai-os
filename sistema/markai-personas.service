@@ -1,0 +1,11 @@
+# Va a /etc/systemd/system/. Al arrancar, antes de la pantalla de entrada: prepara a las personas del equipo.
+[Unit]
+Description=Markai OS · personas del equipo
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/markai/personas
+
+[Install]
+WantedBy=multi-user.target

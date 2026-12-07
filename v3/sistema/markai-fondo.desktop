@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Service
+MimeType=image/jpeg;image/png;image/webp;image/avif;image/jxl;image/svg+xml;image/bmp;
+Actions=markaiFondo;
+X-KDE-Priority=TopLevel
+X-KDE-StartupNotify=false
+
+# Clic derecho en una imagen (Dolphin o escritorio) -> «Poner como fondo de escritorio» (JC 30/11).
+# Se instala en /usr/share/kio/servicemenus (sitio del sistema: no necesita el bit de ejecución, pero lo lleva).
+[Desktop Action markaiFondo]
+Type=Service
+Name=Poner como fondo de escritorio
+Name[es]=Poner como fondo de escritorio
+Icon=preferences-desktop-wallpaper
+Exec=plasma-apply-wallpaperimage %f

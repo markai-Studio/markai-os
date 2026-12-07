@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Aplicaciones de Markai
+Comment=Abre la lista de aplicaciones para desinstalar una
+Exec=/usr/bin/python3 /usr/lib/markai/v3/sistema/aplicaciones %u
+Icon=preferences-desktop-default-applications
+NoDisplay=true
+Terminal=false
+StartupNotify=false
+MimeType=x-scheme-handler/markai-aplicaciones;
+
+# JC 03/12: el «Desinstalar…» del clic derecho del dock (v3/dock/qml/Dock.qml) abre «markai-aplicaciones:<app>»: la
+# ventana «Aplicaciones» con esa app marcada. Solo abre la ventana (nunca quita nada): desinstalar es su botón, que pasa
+# por los frenos. El programa del dock (main.cpp, ya compilado) no sabe mandar más cosas al núcleo.

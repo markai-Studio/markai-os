@@ -1,0 +1,27 @@
+# Markai OS v3 · la cara (la barra de cristal y sus tarjetas). Servicio de la sesión (systemd --user).
+# Arranca con la sesión, oculta (0 % de CPU en reposo); se abre por D-Bus (org.markai.Cara): esfera del dock,
+# tecla Super y el oído al despertar. Si alguien la llama antes de que arranque, D-Bus la arranca
+# (/usr/share/dbus-1/services/org.markai.Cara.service).
+[Unit]
+Description=Markai OS · la cara
+Documentation=file:///usr/lib/markai/v3/CONTRATO.md
+PartOf=graphical-session.target
+After=graphical-session.target markai-nucleo.service
+Wants=markai-nucleo.service
+# Sin escritorio no hay dónde pintarla: ni arranca ni insiste sin fin (06/11: sin sesión se caía y volvía cada 2 s)
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=dbus
+BusName=org.markai.Cara
+ExecStart=/usr/lib/markai/v3/cara/markai-cara
+Restart=on-failure
+RestartSec=2
+CPUWeight=500
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

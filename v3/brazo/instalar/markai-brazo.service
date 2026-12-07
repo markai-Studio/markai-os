@@ -1,0 +1,52 @@
+# Va a /usr/lib/systemd/system/. Lo arranca D-Bus la primera vez que el núcleo llama a org.markai.Brazo.
+# Corre como root pero muy encerrado: casi sin capacidades, sistema de archivos de solo lectura salvo su registro
+# y su estado. Lo que cambia el sistema (apt, flatpak) no lo hace él: lo lanza en una unidad aparte de systemd
+# con la orden fija que construye verbos.py.
+[Unit]
+Description=Markai OS · brazo (acciones del sistema con permiso)
+Documentation=file:///usr/lib/markai-v3/brazo/servicio.py
+
+[Service]
+Type=dbus
+BusName=org.markai.Brazo
+ExecStart=/usr/bin/python3 -I /usr/lib/markai-v3/brazo/servicio.py
+StateDirectory=markai-v3-brazo
+StateDirectoryMode=0700
+LogsDirectory=markai-v3
+LogsDirectoryMode=0700
+UMask=0077
+# isenkram-lookup (controladores.revisar) guarda la caché de AppStream aquí; es lo único fuera de lo suyo.
+ReadWritePaths=-/var/cache/swcatalog
+# JC 29/11: el nivel de las cuentas estándar (verbo cuentas.nivel); solo esa carpeta de /etc
+ReadWritePaths=-/etc/markai/cuentas
+# JC 02/12 (Asus, Obsidian): «flatpak remote-info --system» (mirar que un programa está en Flathub) escribe la caché del
+# resumen de Flathub en /var/lib/flatpak/repo/tmp; sin esto daba «Read-only file system» y se tomaba por «no está»
+ReadWritePaths=-/var/lib/flatpak/repo/tmp
+
+NoNewPrivileges=yes
+# Solo CAP_SYS_PTRACE (auditoría 22/11): para mirar en /proc que quien llama es de verdad el núcleo instalado
+# (ejecutable, lo que tiene cargado en /proc/PID/maps, espacios de nombres; servicio.es_el_nucleo). El filtro de abajo sigue sin dejar ptrace.
+CapabilityBoundingSet=CAP_SYS_PTRACE
+# Revisión 22/11 (B2): con CAP_SYS_PTRACE se podría abrir /proc/PID/mem para escribir (sin la llamada ptrace, que el
+# filtro para). /proc de solo lectura: leer status, cmdline, exe, maps y cgroup sigue igual; escribir da EROFS.
+ReadOnlyPaths=/proc
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6

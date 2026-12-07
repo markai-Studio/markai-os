@@ -1,0 +1,30 @@
+# Markai OS v3 · la voz (habla frase a frase con el modelo siempre cargado). Servicio de la sesión (systemd --user).
+# Se instala en /usr/lib/systemd/user/ y se activa con:  systemctl --user enable --now markai-voz.service
+[Unit]
+Description=Markai OS · la voz
+Documentation=file:///usr/lib/markai/v3/CONTRATO.md
+After=graphical-session.target pipewire.service wireplumber.service pipewire-pulse.service markai-nucleo.service
+Wants=pipewire.service wireplumber.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/markai/v3/voz/voz.py
+Restart=always
+RestartSec=2
+CPUWeight=1000
+Nice=0
+IOSchedulingClass=best-effort
+IOSchedulingPriority=0
+# Kokoro con 2 hilos; onnxruntime sin hilos «girando» (se ponen en el código).
+Environment=MARKAI_VOZ_HILOS=2 OMP_NUM_THREADS=2 OMP_WAIT_POLICY=PASSIVE
+MemoryHigh=600M
+MemoryMax=900M
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+LockPersonality=yes
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

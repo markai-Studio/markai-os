@@ -1,0 +1,7 @@
+# Va a /etc/systemd/system/. Lo arranca el agente (usuario markai): actualizar (lista cerrada del principio 1).
+[Unit]
+Description=Markai OS · actualizar
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/markai/markai-apps actualizar sistema

@@ -1,0 +1,28 @@
+Arte de Markai OS · licencia
+
+Copyright (C) 2026 Markai Studio
+
+El arte propio de Markai OS se publica con la licencia
+Creative Commons Atribución-CompartirIgual 4.0 Internacional (CC BY-SA 4.0).
+
+  Resumen:     https://creativecommons.org/licenses/by-sa/4.0/deed.es
+  Texto legal: https://creativecommons.org/licenses/by-sa/4.0/legalcode.es
+  SPDX:        CC-BY-SA-4.0
+
+Qué cubre (el arte, no el código):
+  - Los fondos de pantalla: sistema/debian/tema/kit/fondos/ (fotos fijas y bucles «_vivo»).
+  - Los protectores de pantalla: v3/cara/qml/protectores/ (vídeos e imágenes).
+  - El tema de escritorio (sistema/debian/tema/plasma/), los colores (sistema/debian/tema/colores/),
+    los iconos propios (sistema/debian/tema/iconos/), la animación de arranque
+    (sistema/debian/tema/kit/so/plymouth/) y las imágenes del instalador y de la pantalla de entrada.
+  - Las frases grabadas de la voz (v3/voz/grabadas/).
+  - El clasificador de la palabra «Markai» (v3/sistema/modelos/markai.npz; atribuciones en
+    v3/sistema/modelos/LICENCIA-openwakeword.txt).
+
+Qué NO cubre:
+  - El nombre «Markai», «Markai OS», «Markai Studio» y el logo (sistema/debian/tema/kit/logo/ y sus
+    copias): son la marca. Ver MARCA.md.
+  - El código (programas, QML, shaders, guiones): GPL-3.0-or-later, ver LICENSE.
+  - Lo que es de otros (letras, modelos, programas de terceros): cada uno con su licencia, ver CREDITOS.md.
+
+Atribución sugerida: «Markai Studio, CC BY-SA 4.0».

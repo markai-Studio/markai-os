@@ -1,0 +1,347 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""brazo · las manos del agente en la sesión de la persona.
+
+El agente es un servicio sin pantalla. Cuando quiere abrir un programa deja un encargo en
+/var/lib/markai/sesion/ y este proceso, que arranca con la sesión de cada persona, lo abre.
+Lista cerrada: abrir y cerrar programas instalados (.desktop), abrir documentos de la carpeta de Markai, volumen, brillo, captura, temporizador, conectar
+a una red wifi y leer el correo
+de las cuentas que la persona puso en Ajustes › Cuentas en línea (sin marcarlo como leído). Nunca ejecuta
+órdenes que le lleguen escritas.
+"""
+import email
+import email.header
+import email.policy
+import fcntl
+import imaplib
+import json
+import os
+import ssl
+import pathlib
+import re
+import subprocess
+import threading
+import time
+import urllib.request
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+try:  # GLib nuevo: el lanzador de .desktop vive en GioUnix
+    gi.require_version("GioUnix", "2.0")
+    from gi.repository import GioUnix as Lanzadores  # noqa: E402
+except (ValueError, ImportError):
+    Lanzadores = Gio
+
+SESION = pathlib.Path("/var/lib/markai/sesion")
+CARPETAS = [pathlib.Path(p) for p in ("/usr/share/applications", "/var/lib/flatpak/exports/share/applications",
+                                      "/var/lib/snapd/desktop/applications")]
+LANZADOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.desktop$")
+
+
+def responder(encargo, ok, texto):
+    borrador = encargo.with_suffix(".respondiendo")  # el agente solo mira los .hecho: nunca lee uno a medias
+    borrador.write_text(json.dumps({"ok": ok, "texto": texto}))
+    borrador.replace(encargo.with_suffix(".hecho"))
+    encargo.unlink(missing_ok=True)
+
+
+def abrir(app):
+    if not LANZADOR.match(app):
+        return False, "no es un programa"
+    for carpeta in CARPETAS:
+        if (carpeta / app).is_file():
+            Lanzadores.DesktopAppInfo.new_from_filename(str(carpeta / app)).launch([], None)
+            return True, "abierto"
+    return False, "no está instalado"
+
+
+def wifi(red):
+    """Conecta con NetworkManager como la propia persona. Si la red tiene contraseña y no está guardada,
+    el sistema saca su ventanita para pedirla: la contraseña nunca pasa por el agente ni por aquí."""
+    if not red or len(red.encode()) > 32 or any(ord(c) < 32 for c in red):
+        return False, "no es un nombre de red wifi"
+    try:
+        hecho = subprocess.run(["nmcli", "--wait", "90", "device", "wifi", "connect", red],
+                               capture_output=True, text=True, timeout=110)
+    except (OSError, subprocess.TimeoutExpired):
+        return False, "No he podido conectar: se ha acabado el tiempo."
+    if hecho.returncode == 0:
+        return True, f"Conectado a «{red}»."
+    return False, f"No he podido conectar a «{red}»: {(hecho.stderr or hecho.stdout).strip()[-200:]}"
+
+
+def _dbus(ruta, interfaz, metodo, args=None, tipo="(v)"):
+    sesion = Gio.bus_get_sync(Gio.BusType.SESSION)
+    return sesion.call_sync("org.gnome.OnlineAccounts", ruta, interfaz, metodo, args, GLib.VariantType(tipo),
+                            Gio.DBusCallFlags.NONE, 30000, None).unpack()
+
+
+def cuentas_de_correo():
+    """Las cuentas con correo activado en Ajustes › Cuentas en línea."""
+    objetos = _dbus("/org/gnome/OnlineAccounts", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+                    tipo="(a{oa{sa{sv}}})")[0]
+    for ruta, interfaces in sorted(objetos.items()):
+        cuenta, correo = interfaces.get("org.gnome.OnlineAccounts.Account", {}), interfaces.get("org.gnome.OnlineAccounts.Mail")
+        if correo and correo.get("ImapSupported") and not cuenta.get("MailDisabled"):
+            yield ruta, interfaces, correo
+
+
+def _texto(mensaje):
+    parte = mensaje.get_body(preferencelist=("plain", "html"))
+    if parte is None:
+        return ""
+    texto = parte.get_content()
+    if parte.get_content_type() == "text/html":
+        texto = re.sub(r"<[^>]+>", " ", texto)
+    return " ".join(texto.split())[:700]
+
+
+def correo(maximo):
+    resumen, problemas = [], []
+    for ruta, interfaces, datos in cuentas_de_correo():
+        servidor, _, puerto = datos["ImapHost"].partition(":")
+        contexto = ssl.create_default_context()
+        if datos.get("ImapAcceptSslErrors"):  # lo eligió la persona al poner la cuenta
+            contexto.check_hostname, contexto.verify_mode = False, ssl.CERT_NONE
+        try:
+            if datos.get("ImapUseSsl"):
+                imap = imaplib.IMAP4_SSL(servidor, int(puerto or 993), ssl_context=contexto, timeout=30)
+            else:
+                imap = imaplib.IMAP4(servidor, int(puerto or 143), timeout=30)
+                if datos.get("ImapUseTls"):
+                    imap.starttls(ssl_context=contexto)
+            usuario = datos.get("ImapUserName") or datos.get("EmailAddress")
+            if "org.gnome.OnlineAccounts.OAuth2Based" in interfaces:
+                ficha = _dbus(ruta, "org.gnome.OnlineAccounts.OAuth2Based", "GetAccessToken", tipo="(si)")[0]
+                imap.authenticate("XOAUTH2", lambda _: f"user={usuario}\x01auth=Bearer {ficha}\x01\x01".encode())
+            else:
+                clave = _dbus(ruta, "org.gnome.OnlineAccounts.PasswordBased", "GetPassword",
+                              GLib.Variant("(s)", ("imap-password",)), "(s)")[0]
+                imap.login(usuario, clave)
+            imap.select("INBOX", readonly=True)  # solo mirar: no se marca nada como leído
+            numeros = imap.search(None, "UNSEEN")[1][0].split()[-maximo:]
+            for numero in reversed(numeros):
+                crudo = imap.fetch(numero, "(BODY.PEEK[])")[1][0][1]
+                m = email.message_from_bytes(crudo, policy=email.policy.default)
+                resumen.append({"cuenta": datos.get("EmailAddress", ""), "de": str(m["From"] or ""),
+                                "asunto": str(m["Subject"] or ""), "fecha": str(m["Date"] or ""), "texto": _texto(m)})
+            imap.logout()
+        except (OSError, imaplib.IMAP4.error, ValueError) as error:
+            problemas.append(f"{datos.get('EmailAddress', 'una cuenta')}: {error}")
+    if not resumen and not problemas:
+        return True, json.dumps({"correos": [], "aviso": "No hay correos nuevos (o no hay ninguna cuenta puesta en "
+                                                        "Ajustes › Cuentas en línea)."}, ensure_ascii=False)
+    return True, json.dumps({"correos": resumen, "problemas": problemas}, ensure_ascii=False)
+
+
+def _pedir_kwin(script_js, nombre):
+    """Lanza un guion de KWin (el que maneja las ventanas) y lo quita. Solo guiones escritos aquí, nunca recibidos."""
+    archivo = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"{nombre}.js"
+    archivo.write_text(script_js)
+    llamar = lambda *a: subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.KWin", *a],
+                                       capture_output=True, text=True, timeout=5)
+    llamar("--object-path", "/Scripting", "--method", "org.kde.kwin.Scripting.unloadScript", nombre)
+    hecho = llamar("--object-path", "/Scripting", "--method", "org.kde.kwin.Scripting.loadScript", str(archivo), nombre)
+    numero = re.search(r"(\d+)", hecho.stdout)
+    if not numero:
+        return False
+    llamar("--object-path", f"/Scripting/Script{numero[1]}", "--method", "org.kde.kwin.Script.run")
+    time.sleep(0.3)
+    llamar("--object-path", "/Scripting", "--method", "org.kde.kwin.Scripting.unloadScript", nombre)
+    return True
+
+
+# Solo documentos de la carpeta de Markai: nada que se ejecute (ni .desktop, ni guiones, ni programas)
+DOCUMENTOS = {".txt", ".md", ".csv", ".pdf", ".odt", ".ods", ".odp", ".doc", ".docx", ".xls", ".xlsx", ".ppt",
+              ".pptx", ".rtf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".mp3", ".ogg", ".wav", ".flac",
+              ".mp4", ".mkv", ".webm"}
+CARPETA_MARKAI = pathlib.Path("/var/lib/markai/trabajo")
+
+
+def abrir_archivo(ruta):
+    archivo = pathlib.Path(ruta).resolve()
+    if not archivo.is_relative_to(CARPETA_MARKAI.resolve()) or not archivo.is_file():
+        return False, "solo abro archivos de la carpeta de Markai"
+    if archivo.suffix.lower() not in DOCUMENTOS:
+        return False, "ese tipo de archivo no lo abro: podría ser un programa"
+    Gio.AppInfo.launch_default_for_uri(archivo.as_uri(), None)
+    return True, "abierto"
+
+
+def cerrar(app):
+    """Cierra las ventanas de un programa como si se pulsara la X: si hay algo sin guardar, el programa lo pregunta."""
+    if not LANZADOR.match(app):
+        return False, "no es un programa"
+    nombre = json.dumps(app.removesuffix(".desktop"))
+    ok = _pedir_kwin(f"workspace.windowList().filter(w => w.desktopFileName == {nombre}).forEach(w => w.closeWindow());",
+                     "markai-cerrar")
+    return (True, "cerrado") if ok else (False, "no he podido hablar con el gestor de ventanas")
+
+
+def volumen(accion, nivel=None):
+    """Altavoz de la sesión con wpctl (PipeWire). Devuelve el nivel en que queda."""
+    altavoz = "@DEFAULT_AUDIO_SINK@"
+    orden = {"subir": ["set-volume", "-l", "1.0", altavoz, "10%+"], "bajar": ["set-volume", altavoz, "10%-"],
+             "silenciar": ["set-mute", altavoz, "1"], "activar": ["set-mute", altavoz, "0"]}.get(accion)
+    if accion == "poner" and nivel is not None:
+        orden = ["set-volume", "-l", "1.0", altavoz, f"{max(0, min(int(nivel), 100))}%"]
+    if not orden:
+        return False, "no sé hacer eso con el volumen"
+    if subprocess.run(["wpctl", *orden], capture_output=True, timeout=5).returncode:
+        return False, "no encuentro el altavoz"
+    if accion in ("subir", "bajar", "poner"):
+        subprocess.run(["wpctl", "set-mute", altavoz, "0"], capture_output=True, timeout=5)
+    estado = subprocess.run(["wpctl", "get-volume", altavoz], capture_output=True, text=True, timeout=5).stdout
+    n = re.search(r"([\d.]+)", estado)
+    silencio = "MUTED" in estado
+    return True, json.dumps({"nivel": round(float(n[1]) * 100) if n else None, "silencio": silencio})
+
+
+def brillo(accion, nivel=None):
+    """Brillo de la pantalla con el control de energía de KDE. Un monitor de sobremesa a veces no lo deja."""
+    ruta = ["--dest", "org.kde.Solid.PowerManagement", "--object-path",
+            "/org/kde/Solid/PowerManagement/Actions/BrightnessControl"]
+    metodo = "org.kde.Solid.PowerManagement.Actions.BrightnessControl."
+    llamar = lambda *a: subprocess.run(["gdbus", "call", "--session", *ruta, "--method", *a],
+                                       capture_output=True, text=True, timeout=5)
+    actual, maximo = (re.search(r"(\d+)", llamar(metodo + m).stdout) for m in ("brightness", "brightnessMax"))
+    if not actual or not maximo or int(maximo[1]) == 0:
+        return False, "esta pantalla no deja cambiar el brillo desde aquí"
+    actual, maximo = int(actual[1]), int(maximo[1])
+    nuevo = {"subir": actual + maximo // 10, "bajar": actual - maximo // 10}.get(accion)
+    if accion == "poner" and nivel is not None:
+        nuevo = maximo * max(0, min(int(nivel), 100)) // 100
+    if nuevo is None:
+        return False, "no sé hacer eso con el brillo"
+    nuevo = max(maximo // 20, min(nuevo, maximo))  # nunca a negro del todo
+    llamar(metodo + "setBrightness", str(nuevo))
+    return True, json.dumps({"nivel": round(nuevo * 100 / maximo)})
+
+
+def captura():
+    carpeta = pathlib.Path(subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True).stdout.strip()
+                           or pathlib.Path.home())
+    archivo = carpeta / f"Captura {time.strftime('%Y-%m-%d %H.%M.%S')}.png"
+    hecho = subprocess.run(["spectacle", "-b", "-n", "-f", "-o", str(archivo)], capture_output=True, timeout=20)
+    if hecho.returncode or not archivo.exists():
+        return False, "no he podido hacer la captura"
+    return True, json.dumps({"archivo": str(archivo)})
+
+
+def temporizador(segundos):
+    """Avisa con un aviso en pantalla y con la voz cuando pasa el tiempo (mientras siga la sesión)."""
+    def sonar():
+        texto = f"Ya han pasado {_duracion(segundos)}."
+        subprocess.run(["notify-send", "-a", "Markai", "-u", "critical", "Temporizador", texto], capture_output=True)
+        subprocess.run(["/usr/lib/markai/decir", texto], capture_output=True, timeout=60)
+    threading.Timer(segundos, sonar).start()
+    return True, json.dumps({"segundos": segundos})
+
+
+def _duracion(s):
+    if s % 3600 == 0:
+        return f"{s // 3600} hora{'s' if s >= 7200 else ''}"
+    if s % 60 == 0:
+        return f"{s // 60} minuto{'s' if s >= 120 else ''}"
+    return f"{s} segundos"
+
+
+def aviso_deshacer(texto):
+    """Aviso de unos segundos con el botón «Deshacer» (nivel 2: lo reversible se hizo sin preguntar)."""
+    def esperar():
+        try:
+            pulsado = subprocess.run(["notify-send", "-a", "Markai", "-t", "8000", "-A", "deshacer=Deshacer", "-w",
+                                      "Hecho", texto], capture_output=True, text=True, timeout=30).stdout.strip()
+        except subprocess.TimeoutExpired:
+            return
+        if pulsado != "deshacer":
+            return
+        try:
+            base, codigo = pathlib.Path("/var/lib/markai/direccion").read_text().strip().split("/?t=")
+            pedido = urllib.request.Request(base + "/api/deshacer", data=b"{}", method="POST", headers={
+                "X-Markai-Token": codigo, "Content-Type": "application/json"})
+            with urllib.request.urlopen(pedido, timeout=60) as r:
+                resultado = json.load(r).get("texto", "")
+        except (OSError, ValueError):
+            resultado = "No he podido deshacerlo."
+        subprocess.run(["notify-send", "-a", "Markai", "-t", "5000", "Markai", resultado], capture_output=True)
+    threading.Thread(target=esperar, daemon=True).start()
+
+
+def wifi_volver(red):
+    """Deshacer un cambio de wifi: vuelve a la red de antes (o se desconecta si antes no había ninguna)."""
+    if red:
+        hecho = subprocess.run(["nmcli", "--wait", "60", "connection", "up", "id", red], capture_output=True, text=True)
+        return (True, f"de vuelta en «{red}»") if hecho.returncode == 0 else (False, "no he podido volver a la red de antes")
+    for linea in subprocess.run(["nmcli", "-t", "-f", "DEVICE,TYPE", "device"], capture_output=True, text=True).stdout.splitlines():
+        dispositivo, _, tipo = linea.partition(":")
+        if tipo == "wifi":
+            subprocess.run(["nmcli", "device", "disconnect", dispositivo], capture_output=True)
+    return True, "desconectado del wifi"
+
+
+def atender(original):
+    # Primero se lo queda (renombrándolo): si hay dos sesiones abiertas, solo una lo atiende.
+    encargo = original.with_suffix(".atendiendo")
+    try:
+        original.rename(encargo)
+    except OSError:
+        return
+    try:
+        pedido = json.loads(encargo.read_text())
+    except (OSError, ValueError):
+        pedido = {}
+    if "abrir" in pedido:
+        responder(encargo, *abrir(str(pedido["abrir"])))
+    elif "archivo" in pedido:
+        try:
+            responder(encargo, *abrir_archivo(str(pedido["archivo"])))
+        except GLib.Error:
+            responder(encargo, False, "no hay ningún programa para abrir ese archivo")
+    elif "aviso_deshacer" in pedido:  # nadie espera respuesta: el aviso va por su cuenta
+        encargo.unlink(missing_ok=True)
+        aviso_deshacer(str(pedido["aviso_deshacer"])[:200])
+    elif "wifi_volver" in pedido:
+        responder(encargo, *wifi_volver(str(pedido["wifi_volver"])))
+    elif "cerrar" in pedido:
+        responder(encargo, *cerrar(str(pedido["cerrar"])))
+    elif "volumen" in pedido:
+        responder(encargo, *volumen(str(pedido["volumen"]), pedido.get("nivel")))
+    elif "brillo" in pedido:
+        responder(encargo, *brillo(str(pedido["brillo"]), pedido.get("nivel")))
+    elif "captura" in pedido:
+        responder(encargo, *captura())
+    elif "temporizador" in pedido:
+        responder(encargo, *temporizador(max(1, min(int(pedido["temporizador"]), 24 * 3600))))
+    elif "wifi" in pedido:
+        responder(encargo, *wifi(str(pedido["wifi"])))
+    elif "correo" in pedido:
+        try:
+            responder(encargo, *correo(max(1, min(int(pedido["correo"]), 10))))
+        except Exception as error:  # una cuenta rara no tumba el brazo
+            responder(encargo, False, f"No he podido leer el correo: {error}")
+    else:
+        responder(encargo, False, "encargo desconocido")
+
+
+def main():
+    # Uno por sesión: si ya hay otro brazo en esta sesión, este se va.
+    cerrojo = open(pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "markai-brazo.lock", "w")
+    try:
+        fcntl.flock(cerrojo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    while True:
+        try:
+            for encargo in sorted(SESION.glob("*.json")):
+                atender(encargo)
+        except OSError:
+            pass
+        time.sleep(0.1)  # lo simple tiene que sentirse inmediato
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,94 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""decir · la voz de Markai OS, sin internet.
+
+Uso: decir "texto"   (o el texto por la entrada estándar)
+     decir --guardar X.wav "texto"   (lo deja en un archivo en vez de decirlo)
+Motor: Kokoro (conversación en directo, decisión de JC 26/10); si falta, Supertonic 3.
+Se cambia sin tocar nada más: MARKAI_VOZ (ef_dora, em_alex, if_sara…) y MARKAI_VOZ_IDIOMA (es-419, es, it, en-us).
+Devuelve error si no puede hablar, para que quien la llame use la voz de reserva.
+"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+import wave
+
+VOZ = pathlib.Path("/usr/lib/markai/voz")
+sys.path.insert(0, str(VOZ / "py"))
+
+import numpy as np  # noqa: E402
+
+KOKORO = VOZ / "kokoro"
+
+
+def sintetizar(texto):
+    """(audio, frecuencia). Kokoro con acento latino por defecto (JC: «España mejor no»)."""
+    if (KOKORO / "kokoro-v1.0.int8.onnx").is_file():
+        from kokoro_onnx import Kokoro
+        voz = Kokoro(str(KOKORO / "kokoro-v1.0.int8.onnx"), str(KOKORO / "voices-v1.0.bin"))
+        return voz.create(texto, voice=os.environ.get("MARKAI_VOZ", "ef_dora"),
+                          lang=os.environ.get("MARKAI_VOZ_IDIOMA", "es-419"), speed=1.0)
+    from supertonic import TTS
+    tts = TTS(model_dir=VOZ / "modelo", auto_download=False)
+    audio, _ = tts.synthesize(texto, voice_style=tts.get_voice_style(os.environ.get("MARKAI_VOZ", "F1")), lang="es")
+    return audio, tts.sample_rate
+
+
+def huella(muestras, frecuencia):
+    """Volumen y agudos de la voz cada 30 ms, con la hora a la que empieza a sonar: así la esfera de la pantalla
+    se mueve con lo que se oye (la voz → la esfera → las ondas)."""
+    paso = int(frecuencia * 0.03)
+    x = muestras.astype(np.float32) / 32768
+    fuerte, agudo = [], []
+    for i in range(0, max(len(x) - paso, 0), paso):
+        trozo = x[i:i + paso]
+        espectro = np.abs(np.fft.rfft(trozo))
+        hz = np.fft.rfftfreq(len(trozo), 1 / frecuencia)
+        total = espectro.sum() or 1.0
+        fuerte.append(round(min(1.0, float(np.sqrt(np.mean(trozo ** 2))) * 6), 3))
+        agudo.append(round(float(espectro[(hz > 2000) & (hz < 6000)].sum() / total), 3))
+    destino = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir())) / "markai-huella.json"
+    try:
+        destino.write_text(json.dumps({"inicio": time.time() + 0.08, "paso": 0.03, "fuerte": fuerte, "agudo": agudo}))
+    except OSError:
+        pass
+
+
+def main():
+    args = sys.argv[1:]
+    guardar = args[1] if args[:1] == ["--guardar"] and len(args) > 1 else None
+    if guardar:
+        args = args[2:]
+    texto = " ".join(args).strip() or sys.stdin.read().strip()
+    if not texto:
+        return 0
+    audio, frecuencia = sintetizar(texto)
+    muestras = (np.clip(np.asarray(audio).squeeze(), -1, 1) * 32767).astype("<i2")
+    with tempfile.NamedTemporaryFile(suffix=".wav") as archivo:
+        with wave.open(guardar or archivo.name, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(frecuencia)
+            w.writeframes(muestras.tobytes())
+        if guardar:
+            return 0
+        huella(muestras, frecuencia)
+        # Ubuntu 26.04 suena con PipeWire (pw-play); los otros, por si acaso. Si el altavoz se atasca
+        # (pasa en algunas máquinas virtuales), se corta a los pocos segundos en vez de bloquearlo todo.
+        limite = len(muestras) / frecuencia + 5
+        for reproductor in ("pw-play", "paplay", "aplay"):
+            try:
+                return subprocess.run([reproductor, archivo.name], capture_output=True, timeout=limite).returncode
+            except FileNotFoundError:
+                continue
+            except subprocess.TimeoutExpired:
+                return 1
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

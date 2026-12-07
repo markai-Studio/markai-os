@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Markai
+Comment=El agente de Markai OS: le pides cosas y las hace; pide permiso solo para lo delicado
+Exec=/usr/lib/markai/abrir
+Icon=markai
+Terminal=false
+Categories=Utility;

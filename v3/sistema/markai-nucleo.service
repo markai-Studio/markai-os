@@ -1,0 +1,28 @@
+# Markai OS v3 · el núcleo (la puerta única). Servicio de la sesión de cada persona (systemd --user).
+# Se instala en /usr/lib/systemd/user/ y lo activa para todos montar-sistema.sh (systemctl --global enable).
+[Unit]
+Description=Markai OS · el núcleo
+Documentation=file:///usr/lib/markai/v3/CONTRATO.md
+PartOf=graphical-session.target
+After=graphical-session.target markai-nucleo.socket
+Requires=markai-nucleo.socket
+
+[Service]
+# Avisa con READY=1 cuando el socket ya escucha: la voz, el oído y la cara arrancan detrás.
+Type=notify
+NotifyAccess=main
+# -s -E (auditoría 22/11): sin paquetes de ~/.local ni variables PYTHON*, nada de la casa de la persona entra en
+# el núcleo. El brazo comprueba esta orden exacta (v3/brazo/servicio.py, NUCLEO_ORDEN): si cambia aquí, cambia allí.
+ExecStart=/usr/bin/python3 -s -E /usr/lib/markai/v3/nucleo/nucleo.py
+Restart=on-failure
+# auditoría 03/12: nada de MARKAI_* puesto con «systemctl --user set-environment» (el núcleo además las ignora)
+UnsetEnvironment=MARKAI_CLIENTES_SIN_COMPROBAR MARKAI_DATOS MARKAI_SOCKET MARKAI_IA_LLAVE MARKAI_PRUEBA
+RestartSec=2
+# Por delante de la IA local (que es del sistema): ver markai-ia-ceder.conf
+CPUWeight=500
+# Sin NoNewPrivileges: los programas que abre para la persona heredan sus límites (y algunos piden contraseña).
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

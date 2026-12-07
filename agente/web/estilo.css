@@ -1,0 +1,75 @@
+/* Ventana de Markai con el kit (sección 2): negro y blanco en bandas, Schibsted Grotesk y JetBrains Mono (vienen en
+   el sistema), botones negros en píldora. El azul es solo de la esfera. Arena para avisos y lo que se bloqueó. */
+:root {
+  --fondo: #ffffff; --tarjeta: #ffffff; --texto: #000000; --suave: #6a6a6a; --linea: #e5e5e5; --banda: #000000;
+  --banda-texto: #ffffff; --banda-suave: #8fa1b3; --acento: #000000; --acento-texto: #ffffff; --peligro: #8a2d22;
+  --aviso: #6b5228; --aviso-fondo: #f6efe3; --sabbia: #d8c3a0; --tu: #f5f5f5;
+  --letra: "Schibsted Grotesk", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #000000; --tarjeta: #121214; --texto: #ffffff; --suave: #8fa1b3; --linea: rgba(255,255,255,.18);
+    --acento: #ffffff; --acento-texto: #000000; --peligro: #e8b4a8; --aviso: #d8c3a0; --aviso-fondo: #241f17; --tu: #1c1c1f;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.5 var(--letra); -webkit-font-smoothing: antialiased; }
+header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--banda); color: var(--banda-texto); position: sticky; top: 0; z-index: 2; }
+.marca { display: flex; align-items: center; }
+.marca .logo { height: 26px; width: auto; display: block; }  /* el del kit: la esfera es el punto de la i */
+.estado { color: var(--banda-suave); font: 500 13px var(--mono); letter-spacing: .04em; flex: 1; }
+header button.secundario { color: var(--banda-texto); border-color: rgba(255,255,255,.35); }
+main { max-width: 760px; margin: 0 auto; padding: 20px; }
+button { font: 500 15px var(--letra); border: 0; border-radius: 99px; padding: 9px 20px; background: var(--acento); color: var(--acento-texto); cursor: pointer; transition: background .12s, opacity .12s; }
+button:hover { opacity: .85; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--texto); outline-offset: 2px; }
+button.secundario { background: transparent; color: var(--texto); border: 1.5px solid var(--linea); }
+button.pausa { background: var(--sabbia); color: #000; }
+button.pausa.activa { background: #ffffff; color: #000; }
+button:disabled { opacity: .4; cursor: default; }
+input { font: inherit; width: 100%; padding: 11px 18px; border: 1.5px solid var(--linea); border-radius: 99px; background: var(--fondo); color: var(--texto); margin-top: 6px; }
+input:focus { border-color: var(--texto); outline: none; }
+.banda { background: var(--banda); color: var(--banda-texto); border-top: 1px solid rgba(255,255,255,.12); }
+.banda-dentro { max-width: 760px; margin: 0 auto; padding: 18px 20px 24px; }
+.etiqueta { font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--banda-suave); margin: 0 0 10px; }
+.banda dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 15px; }
+.banda dt { color: var(--banda-suave); }
+.banda dd { margin: 0; overflow-wrap: anywhere; }
+.tarjeta { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 16px; padding: 28px; }
+h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin: 0 0 14px; }
+.nota { color: var(--suave); font-size: 14px; }
+.pasos { display: flex; gap: 8px; padding: 0; margin: 0 0 22px; list-style: none; counter-reset: p; flex-wrap: wrap; }
+.pasos li { counter-increment: p; font: 500 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--suave); padding: 5px 12px; border-radius: 99px; border: 1px solid var(--linea); }
+.pasos li::before { content: counter(p, decimal-leading-zero) " · "; }
+.pasos li.activo { color: var(--acento-texto); background: var(--acento); border-color: var(--acento); }
+.opciones label { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; border: 1.5px solid var(--linea); border-radius: 16px; margin-bottom: 8px; cursor: pointer; }
+.opciones label:has(input:checked) { border-color: var(--texto); }
+.opciones input { width: auto; margin-top: 4px; accent-color: var(--texto); }
+.frenos { padding-left: 18px; }
+.frenos li { margin-bottom: 8px; }
+.check { display: flex; gap: 8px; align-items: center; }
+.check input { width: auto; margin: 0; accent-color: var(--texto); }
+.botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+code { font-family: var(--mono); background: var(--tu); padding: 1px 6px; border-radius: 6px; font-size: 13px; word-break: break-all; }
+#mensajes { display: flex; flex-direction: column; gap: 10px; padding-bottom: 96px; }
+.msg { padding: 12px 16px; border-radius: 16px; background: var(--tarjeta); border: 1px solid var(--linea); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.pedido { background: var(--tu); border-color: transparent; align-self: flex-end; max-width: 85%; }
+.msg.paso { color: var(--suave); font: 500 13px var(--mono); background: transparent; border: 0; padding: 0 4px; }
+.msg.bloqueado { border-color: var(--sabbia); background: var(--aviso-fondo); color: var(--aviso); }
+.msg.pausa { color: var(--aviso); }
+.ok { border: 2px solid var(--texto); }
+.ok dl { margin: 8px 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 14px; }
+.ok dt { color: var(--suave); }
+.ok dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ok .aviso { background: var(--aviso-fondo); color: var(--aviso); padding: 6px 12px; border-radius: 10px; font-size: 14px; margin: 6px 0; }
+.ok .acciones { display: flex; gap: 8px; margin-top: 10px; }
+.ok .no { background: transparent; color: var(--texto); border: 1.5px solid var(--linea); }
+.ok.decidido { border-color: var(--linea); opacity: .7; }
+#formulario { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 14px 20px; background: var(--banda); }
+#formulario input { margin: 0; max-width: 640px; margin-left: auto; background: #121214; color: #fff; border-color: rgba(255,255,255,.25); }
+#formulario input:focus { border-color: #fff; }
+#formulario button { margin-right: auto; background: #fff; color: #000; }
+
+.aprendidas { margin: 0 0 12px; font-size: 0.9em; }
+.aprendidas ul { margin: 6px 0 0; padding-left: 18px; }
+.aprendidas button { padding: 0 10px; margin-left: 6px; }

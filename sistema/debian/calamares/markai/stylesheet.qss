@@ -1,0 +1,23 @@
+/* Markai OS · las ventanas del instalador con el kit (JC, 31/10): letra Schibsted Grotesk, botones negros en
+   píldora, campos con borde fino y foco negro, barra de progreso negra. Sin el azul de KDE. */
+QWidget { font-family: "Schibsted Grotesk"; font-size: 11pt; }
+QPushButton {
+    background: #000000; color: #FFFFFF; border: none; border-radius: 17px;
+    padding: 8px 24px; min-height: 18px; font-weight: 500;
+}
+QPushButton:hover { background: #333333; }
+QPushButton:pressed { background: #555555; }
+QPushButton:disabled { background: #E5E5E5; color: #9A9A9A; }
+QLineEdit, QComboBox, QSpinBox {
+    background: #FFFFFF; color: #000000; border: 1px solid #D0D0D0; border-radius: 8px; padding: 6px 10px;
+    selection-background-color: #000000; selection-color: #FFFFFF;
+}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1.5px solid #000000; }
+QComboBox QAbstractItemView { selection-background-color: #000000; selection-color: #FFFFFF; }
+QListView, QTreeView, QTableView { selection-background-color: #000000; selection-color: #FFFFFF; }
+QProgressBar { background: #E5E5E5; border: none; border-radius: 4px; max-height: 8px; color: transparent; }
+QProgressBar::chunk { background: #000000; border-radius: 4px; }
+
+/* El botón del registro («Toggle log») sale en inglés y no le sirve a la persona: en Calamares es la única barra de
+   herramientas, así que se esconde dejándola sin tamaño */
+QToolBar { max-width: 0px; max-height: 0px; border: none; padding: 0px; margin: 0px; }

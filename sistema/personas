@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Cada arranque: las personas del equipo (uid ≥ 1000) entran en el grupo markai y tienen su carpeta «Markai OS».
+# Cubre a quien se creó durante o después de la instalación.
+getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 {print $1":"$6}' | while IFS=: read -r persona casa; do
+  [[ -d "$casa" ]] || continue
+  id -nG "$persona" | grep -qw markai || usermod -aG markai "$persona"
+  [[ -e "$casa/Markai OS" ]] || ln -s /var/lib/markai/trabajo "$casa/Markai OS"
+done

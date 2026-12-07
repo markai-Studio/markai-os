@@ -1,0 +1,24 @@
+# Markai OS v3 · guarda en el llavero de la persona la llave de IA que dio en el instalador (una sola vez).
+# El instalador no puede escribir en un llavero que aún no existe: deja la llave en un archivo solo de la persona
+# (0600) y este servicio, al entrar por primera vez, la pasa al llavero (Secret Service) y borra el archivo. Lo mismo
+# con las que Markai tuvo que dejar en ~/.local/share/markai/llaves.json porque el llavero estaba cerrado.
+[Unit]
+Description=Markai OS · llave de IA al llavero
+PartOf=graphical-session.target
+After=graphical-session.target plasma-kwallet-pam.service
+Before=markai-nucleo.service
+# la del instalador, o (auditoría 22/11) las que quedaron en un archivo porque el llavero estaba cerrado
+ConditionPathExists=|%h/.config/markai/llaves-pendientes.json
+ConditionPathExists=|%h/.local/share/markai/llaves.json
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/markai/v3/sistema/llavero
+# Si el llavero aún no está abierto, se reintenta; si nunca se abre, el archivo sigue (0600) y se intenta al volver a entrar.
+Restart=on-failure
+RestartSec=20
+
+[Install]
+WantedBy=graphical-session.target

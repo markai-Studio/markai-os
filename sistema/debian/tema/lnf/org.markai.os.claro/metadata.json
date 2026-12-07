@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [ { "Name": "Markai Studio" } ],
+        "Category": "",
+        "Description": "El cristal claro de Markai: blanco esmerilado y la esfera",
+        "Id": "org.markai.os.claro",
+        "License": "GPL-3.0-or-later",
+        "Name": "Markai OS claro",
+        "Website": "https://markaistudio.com"
+    },
+    "X-Plasma-APIVersion": "2"
+}

@@ -1,0 +1,172 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""foco · «un clic fuera cierra la barra» también con la barra (markai-cara) de antes del 24/11.
+
+JC 24/11: con la barra abierta, un clic fuera (el navegador, el escritorio) no la cerraba si la barra no tenía el
+teclado. La barra nueva lo arregla ella misma (v3/cara/main.cpp, vigilarFoco: un guion de KWin le avisa cuando se
+activa otra ventana). Pero la actualización no lleva el programa compilado de la barra: en los equipos ya instalados
+sigue el de antes. Este ayudante hace lo mismo sin tocarlo: carga en KWin el mismo guion (mismo nombre,
+«markai-cara-foco») pero que le avisa a él, y él le pide a la barra que se recoja (Ocultar, que la de antes ya tenía)
+cuando:
+  - la barra está abierta (su aviso Abierta por D-Bus) desde hace al menos 1,5 s (el clic que la abre puede activar
+    otra cosa justo después: «se abre y se cierra de inmediato», Asus 06/11; lo mismo que Cara.qml, fuera()), y
+  - la ventana activada no es de la barra (ni el panel ni el modo agente: mismo programa).
+Con la barra nueva no hace nada: se sale al empezar (y su unidad ni lo arranca).
+
+Privacidad: KWin solo le pasa el número de programa (pid) de la ventana activada; ni títulos ni clases.
+Seguridad: solo atiende lo que llega de KWin (el dueño de org.kde.KWin en el bus de la sesión) y solo puede recoger la
+barra. El guion lo escribe este archivo; no entra texto de fuera.
+Gasto: dormido esperando al bus; despierta al cambiar de ventana (microsegundos).
+"""
+import os
+import sys
+import time
+
+CARA = "/usr/lib/markai/v3/cara/markai-cara"
+NOMBRE = "markai-cara-foco"          # el mismo que usa la barra nueva: nunca hay dos guiones del foco
+ESPERA = 1.5
+RUTA = "/Foco"
+INTERFAZ = "org.markai.Foco"
+XML = f"""<node><interface name="{INTERFAZ}">
+  <method name="OtraVentana"><arg type="s" name="pid" direction="in"/></method>
+</interface></node>"""
+# Todo en texto: callDBus manda los números de JS como «double»
+GUION = """workspace.windowActivated.connect(function (w) {
+    if (!w) return;
+    callDBus("%s", "%s", "%s", "OtraVentana", String(w.pid));
+});
+"""
+
+
+def la_cara_ya_lo_hace(ruta=None):
+    """True si no hace falta este ayudante: la barra ya vigila el foco ella misma, o no hay barra."""
+    try:
+        with open(ruta or CARA, "rb") as f:
+            return b"OtraVentana" in f.read()
+    except OSError:
+        return True
+
+
+def guion(destino):
+    if not destino.startswith(":") or not all(c.isalnum() or c in ":._-" for c in destino):
+        raise ValueError("destino raro")
+    return GUION % (destino, RUTA, INTERFAZ)
+
+
+class Foco:
+    """Lo que decide, sin bus (se prueba solo): cuándo pedir a la barra que se recoja."""
+
+    def __init__(self, reloj=time.monotonic):
+        self.reloj = reloj
+        self.abierta_desde = None
+
+    def abierta(self, si):
+        # La barra repite «Abierta(true)» cada vez que se la llama estando abierta: cuenta desde la primera
+        if not si:
+            self.abierta_desde = None
+        elif self.abierta_desde is None:
+            self.abierta_desde = self.reloj()
+
+    def toca_recoger(self, pid, pid_cara):
+        if self.abierta_desde is None or self.reloj() - self.abierta_desde < ESPERA:
+            return False
+        return pid_cara is not None and str(pid).strip() != str(pid_cara)
+
+
+def main():
+    if la_cara_ya_lo_hace():
+        print("la barra ya vigila el foco ella misma (o no está): nada que hacer")
+        return 0
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    foco = Foco()
+    estado = {"kwin": None}
+    archivo = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", NOMBRE + ".js")
+
+    def llamar(destino, ruta, interfaz, metodo, args=None, tipo=None):
+        return bus.call_sync(destino, ruta, interfaz, metodo, args, GLib.VariantType(tipo) if tipo else None,
+                             Gio.DBusCallFlags.NONE, 2000, None)
+
+    def dueno(nombre):
+        try:
+            return llamar("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner",
+                          GLib.Variant("(s)", (nombre,)), "(s)").unpack()[0]
+        except GLib.Error:
+            return None
+
+    def pid_de_la_cara():
+        try:
+            return llamar("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                          "GetConnectionUnixProcessID", GLib.Variant("(s)", ("org.markai.Cara",)), "(u)").unpack()[0]
+        except GLib.Error:
+            return None
+
+    def cargar_guion():
+        """Carga el guion en KWin (quitando antes el de ese nombre, si lo había) y lo pone en marcha."""
+        estado["kwin"] = dueno("org.kde.KWin")
+        if not estado["kwin"]:
+            return False
+        nuevo = archivo + ".nuevo"
+        with open(os.open(nuevo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(guion(bus.get_unique_name()))
+        os.replace(nuevo, archivo)
+        k = "org.kde.kwin.Scripting"
+        try:
+            llamar("org.kde.KWin", "/Scripting", k, "unloadScript", GLib.Variant("(s)", (NOMBRE,)))
+            numero = llamar("org.kde.KWin", "/Scripting", k, "loadScript",
+                            GLib.Variant("(ss)", (archivo, NOMBRE)), "(i)").unpack()[0]
+        except GLib.Error as e:
+            print(f"KWin no cargó el guion del foco: {e.message}", file=sys.stderr)
+            return False
+        if numero < 0:
+            print("KWin no cargó el guion del foco", file=sys.stderr)
+            return False
+        for ruta in (f"/Scripting/Script{numero}", f"/{numero}"):   # KWin 6; antes, /N
+            try:
+                llamar("org.kde.KWin", ruta, "org.kde.kwin.Script", "run")
+                print(f"vigilo el foco (guion de KWin {numero})", flush=True)
+                return True
+            except GLib.Error:
+                continue
+        print("KWin no ejecutó el guion del foco", file=sys.stderr)
+        return False
+
+    def al_llamar(_c, remitente, _ruta, _interfaz, metodo, parametros, invocacion):
+        invocacion.return_value(None)
+        if metodo != "OtraVentana" or not estado["kwin"] or remitente != estado["kwin"]:
+            return   # solo lo que manda KWin
+        if foco.abierta_desde is None:
+            return
+        if foco.toca_recoger(parametros.unpack()[0], pid_de_la_cara()):
+            bus.call("org.markai.Cara", "/Cara", "org.markai.Cara", "Ocultar", None, None,
+                     Gio.DBusCallFlags.NO_AUTO_START, 2000, None, None, None)
+
+    def al_abrirse(_c, _remitente, _ruta, _interfaz, _senal, parametros, *_):
+        foco.abierta(bool(parametros.unpack()[0]))
+
+    def cambia_dueno(_c, _remitente, _ruta, _interfaz, _senal, parametros, *_):
+        nombre, _viejo, nuevo = parametros.unpack()
+        if nombre == "org.kde.KWin":
+            if nuevo:
+                cargar_guion()   # KWin volvió a arrancar: su guion se perdió
+            else:
+                estado["kwin"] = None
+        elif nombre == "org.markai.Cara" and not nuevo:
+            foco.abierta(False)
+
+    info = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
+    bus.register_object(RUTA, info, al_llamar, None, None)
+    bus.signal_subscribe("org.markai.Cara", "org.markai.Cara", "Abierta", "/Cara", None,
+                         Gio.DBusSignalFlags.NONE, al_abrirse, None)
+    bus.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", "/org/freedesktop/DBus",
+                         None, Gio.DBusSignalFlags.NONE, cambia_dueno, None)
+    cargar_guion()   # si KWin aún no está, se carga cuando aparezca
+    GLib.MainLoop().run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

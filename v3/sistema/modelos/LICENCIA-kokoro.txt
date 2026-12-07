@@ -1,0 +1,28 @@
+Kokoro-82M v1.0 · la voz sin internet «natural» de Markai OS, en equipos modernos (v3/sistema/voz_local.py)
+
+Modelo: Kokoro-82M, de hexgrad, https://huggingface.co/hexgrad/Kokoro-82M (comprobado el 26/11/2026 en su ficha,
+  revisión f3ff3571791e39611d31c381e3a41a3af07b4987). Voz: ef_dora (español, mujer; la que eligió JC, la misma de las
+  frases grabadas).
+  Licencia de los pesos: Apache License 2.0 (texto completo: el archivo LICENSE, al lado del modelo en el equipo, o
+  https://www.apache.org/licenses/LICENSE-2.0). Arquitectura: StyleTTS 2 (yl4579).
+  Datos de entrenamiento, según su ficha: solo audio de dominio público o con licencias permisivas (Apache, MIT…) y
+  audio sintético de servicios cerrados; con atribución, este audio CC BY:
+    - Koniwa (tnc), https://github.com/koniwa/koniwa — CC BY 3.0
+    - SIWIS French Speech Synthesis Database, https://datashare.ed.ac.uk/handle/10283/2353 — CC BY 4.0
+  Markai Studio no está vinculado a hexgrad ni cuenta con su respaldo.
+
+Archivos: la versión en ONNX cuantizada a int8 que publica sherpa-onnx (k2-fsa, Apache-2.0),
+  https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2
+  132 353 410 B, sha256 72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653 (la misma del banco de voz,
+  sistema/voz-banco/markai-medir-voz.sh). Cambios respecto del original: los hizo sherpa-onnx (ONNX, int8 y la tabla de
+  voces); Markai OS los usa sin tocar. De ese archivo solo van:
+    model.int8.onnx  114 202 993 B  sha256 75635ea3b85a32d00094dcdd61a258aba87c160f7c264c304a7b3ae9d734195e
+    voices.bin        28 200 960 B  sha256 1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29
+    tokens.txt               687 B  sha256 6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425
+    LICENSE               11 358 B  sha256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    espeak-ng-data del español (los mismos de LICENCIA-espeak-ng.txt, GPL-3.0-or-later)
+  NO va en la ISO: se baja una vez (wifi, nunca datos del celular, con su huella) solo en equipos que dan para ella
+  (procesador con AVX2 y ≥ 4 núcleos) y al primer uso se mide (tiempo real < 0,5 y primer audio < 1,5 s); si no llega,
+  sigue la voz rápida. En el equipo: /usr/lib/markai/voz/kokoro.
+
+Motor: sherpa-onnx 1.13.8 (Apache-2.0), el mismo del dictado (LICENCIA-sherpa-onnx.txt).

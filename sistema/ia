@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""ia · la IA local de Markai OS (llama.cpp). Lo usan los servicios, no las personas.
+
+  ia elegir        (como administrador, antes de arrancar) qué IA usar: la que eligió la persona si la tiene, si no
+                   la que da el equipo entre las instaladas. La deja en /etc/markai/ia.conf.
+  ia servir        arranca llama-server con esa IA (como su usuario sin privilegios).
+  ia bajar NIVEL   (como administrador) descarga la IA media o alta desde su versión fija y comprueba su huella.
+                   Si no casa, se borra. Después se vuelve a elegir y se reinicia la IA.
+"""
+import hashlib
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import urllib.request
+
+sys.path.insert(0, "/usr/lib/markai")
+import equipo  # noqa: E402
+
+CONF = pathlib.Path("/etc/markai/ia.conf")
+LO_LEIDO = pathlib.Path("/var/lib/markai-ia")
+CONFIG = pathlib.Path(os.environ.get("MARKAI_CONFIG", "/var/lib/markai/config.json"))
+MOTOR = "/usr/lib/markai/llama/llama-server"
+
+
+def elegir():
+    hay = equipo.instaladas()
+    if not hay:
+        sys.exit("No hay ninguna IA instalada en " + equipo.CARPETA_IA)
+    try:
+        pedida = json.loads(CONFIG.read_text()).get("modelo") or ""
+    except (OSError, ValueError):
+        pedida = ""
+    r = equipo.revisar()
+    propuesta = r["propuesta"]["archivo"] if r["propuesta"] else hay[-1]
+    orden = [n[3] for n in equipo.NIVELES]
+    if pedida in hay:
+        modelo = pedida
+    else:  # la propuesta o, si no está, la mejor instalada que no pase de ella
+        modelo = next((m for m in hay if orden.index(m) >= orden.index(propuesta)), hay[-1])
+    nuevo = f"MODELO={equipo.CARPETA_IA}/{modelo}.gguf\n"
+    if not CONF.exists() or CONF.read_text() != nuevo:
+        CONF.parent.mkdir(parents=True, exist_ok=True)
+        CONF.write_text(nuevo)
+    # Lo ya leído de cada versión de las instrucciones ocupa ~120 MB: se guardan las dos últimas
+    viejos = sorted(LO_LEIDO.glob("markai-*.bin"), key=lambda f: f.stat().st_mtime, reverse=True)[2:]
+    for f in viejos:
+        f.unlink()
+    print(f"IA: {modelo}")
+
+
+def servir():
+    modelo = dict(l.strip().split("=", 1) for l in CONF.read_text().splitlines() if "=" in l)["MODELO"]
+    os.execv(MOTOR, [MOTOR, "-m", modelo, "--host", "127.0.0.1", "--port", "8090", "-c", "8192", "--jinja",
+                     "--cache-reuse", "256", "-np", "1", "--slot-save-path", f"{LO_LEIDO}/"])
+
+
+def bajar(nivel):
+    archivo = next((n[3] for n in equipo.NIVELES if n[1] == nivel), None)
+    if archivo not in equipo.DESCARGAS:  # lista cerrada: solo las de la tabla
+        sys.exit(f"No conozco la IA «{nivel}».")
+    repo, version, tamano, huella = equipo.DESCARGAS[archivo]
+    destino = pathlib.Path(equipo.CARPETA_IA) / f"{archivo}.gguf"
+    if destino.exists():
+        print("Ya está.")
+        return
+    if shutil.disk_usage(equipo.CARPETA_IA).free < tamano + 5 * 1024**3:
+        sys.exit("No hay sitio: hace falta dejar al menos 5 GB libres además de la IA.")
+    parcial = destino.with_suffix(".parcial")
+    url = f"https://huggingface.co/{repo}/resolve/{version}/{archivo}.gguf"
+    # Sin programas aparte (el sistema no trae curl). Si se corta, sigue donde se quedó (hasta 5 intentos seguidos).
+    for intento in range(5):
+        hecho = parcial.stat().st_size if parcial.exists() else 0
+        if hecho >= tamano:
+            break
+        try:
+            pedido = urllib.request.Request(url, headers={"Range": f"bytes={hecho}-"})
+            with urllib.request.urlopen(pedido, timeout=60) as r, open(parcial, "ab" if r.status == 206 else "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+        except OSError as e:
+            print(f"Corte en la descarga ({e}); sigo.")
+    h = hashlib.sha256()
+    with open(parcial, "rb") as f:
+        for trozo in iter(lambda: f.read(1 << 20), b""):
+            h.update(trozo)
+    if parcial.stat().st_size != tamano or h.hexdigest() != huella:
+        parcial.unlink()
+        sys.exit("La descarga no es la buena (no casa su huella): borrada.")
+    parcial.chmod(0o644)
+    parcial.rename(destino)
+    elegir()
+    subprocess.run(["systemctl", "try-restart", "markai-ia.service"], check=False)
+
+
+if __name__ == "__main__":
+    orden = sys.argv[1:] or ["?"]
+    if orden[0] == "elegir":
+        elegir()
+    elif orden[0] == "servir":
+        servir()
+    elif orden[0] == "bajar" and len(orden) == 2:
+        bajar(orden[1])
+    else:
+        sys.exit(__doc__)

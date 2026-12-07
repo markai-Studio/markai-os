@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# abrir · lo que pulsa la esfera del dock. En v3 abre o cierra la barra de Markai (antes, la ventana del navegador).
+exec /usr/bin/markai-cara --alternar

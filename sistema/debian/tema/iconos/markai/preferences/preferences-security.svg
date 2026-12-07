@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!-- Markai OS · escudo (iconos/propios/hacer.py) · CC-BY-SA-4.0 Markai Studio -->
+<defs>
+<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6E8BFF"/><stop offset="1" stop-color="#3A3FD1"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+</defs>
+<rect x="3" y="3" width="58" height="58" rx="15" fill="url(#f)"/>
+<rect x="3" y="3" width="58" height="58" rx="15" fill="url(#b)"/>
+<rect x="3.5" y="3.5" width="57" height="57" rx="14.5" fill="none" stroke="#fff" stroke-opacity=".18"/>
+<g transform="translate(13.6 13.6) scale(.575)" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"><path d="M32 8l21 7v15c0 13-9 22-21 26-12-4-21-13-21-26V15z"/><path d="M23 32l6 6 12-12"/></g>
+</svg>
