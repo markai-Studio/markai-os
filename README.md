@@ -2,7 +2,12 @@
   <img src="docs/captura-bienvenida.jpg" alt="Markai OS: «Hola, soy Markai», la bienvenida del agente en el escritorio" width="800">
 </p>
 
-<h1 align="center">Markai OS</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="sistema/debian/tema/kit/logo/markai-os-oscuro.svg">
+    <img src="sistema/debian/tema/kit/logo/markai-os-claro.svg" alt="Markai OS" width="360">
+  </picture>
+</h1>
 
 <p align="center">
   <b>Le hablas a tu PC y te hace caso.</b><br>
