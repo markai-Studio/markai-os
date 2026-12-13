@@ -55,13 +55,15 @@ Lo probamos en un portátil de más de 12 años con UEFI; en un equipo más nuev
 3. **Arranca desde la USB**: con la USB puesta, enciende el PC y pulsa la tecla del menú de arranque
    (suele ser F12, F11 o Esc). Elige la USB y sigue los pasos en pantalla.
 
-Puedes probarlo desde la USB antes de instalar.
+Puedes probarlo desde la USB antes de instalar, e instalarlo junto a Windows.
+
+**Si lo instalas junto a Windows:** antes, en Windows, desactiva «Inicio rápido» y el cifrado del dispositivo (BitLocker). Para arrancar la USB, pulsa Esc al encender y elige la entrada que empieza por «UEFI:».
 
 ## El código
 
 | Carpeta | Qué hay |
 |---|---|
-| [`v3/`](v3) | El agente: núcleo, brazo (las acciones), barra, dock, voz y oído |
+| [`v3/`](v3) | El agente: motor, brazo (las acciones), barra, dock, voz y oído |
 | [`sistema/`](sistema) | Lo que convierte Kubuntu en Markai OS: tema, instalador, ISO y actualizaciones firmadas |
 | [`agente/`](agente) | Los frenos y las pruebas de la primera versión del agente |
 
