@@ -15,11 +15,26 @@
 </p>
 
 <p align="center">
+  <i>An open-source Linux OS you talk to. A local AI agent that asks before it acts. (Beta in Spanish; English coming soon.)</i>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0-blue" alt="Licencia GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/versi%C3%B3n-beta-orange" alt="Beta">
+  <img src="https://img.shields.io/badge/basado%20en-Kubuntu-0079C1" alt="Basado en Kubuntu">
+  <a href="https://github.com/markai-Studio/markai-os/stargazers"><img src="https://img.shields.io/github/stars/markai-Studio/markai-os?style=social" alt="Estrellas en GitHub"></a>
+</p>
+
+<p align="center">
   <a href="https://markaistudio.com/markai-os"><b>⬇ Descargar Markai OS</b></a> ·
   Beta · solo en español · GPL-3.0
 </p>
 
 ---
+
+## Por qué
+
+Un agente de IA que puede tocar tu equipo también puede equivocarse o dejarse engañar por lo que lee. Por eso en Markai OS los frenos van en el sistema, no en la IA: nada delicado sin tu «sí».
 
 ## Qué hace
 
@@ -39,6 +54,8 @@ y entiende más (lo que le pidas a esa IA pasa por su servicio). Además te avis
 **https://markaistudio.com/markai-os** → «Descargar Markai OS».
 
 La ISO pesa **4,8 GB** (no cabe en GitHub). En esa página está también la suma SHA256 para comprobarla.
+
+⭐ Si te gusta, dale una estrella aquí arriba: es lo que hace que otros lo encuentren.
 
 ## Requisitos
 
@@ -92,3 +109,7 @@ Gemini account. Important actions always ask for your "yes", enforced in code, n
 UEFI, 8 GB USB stick). Code: GPL-3.0-or-later; artwork: CC BY-SA 4.0. If you like it, leave a ⭐.
 
 <p align="center">Markai Studio · <a href="https://markaistudio.com">markaistudio.com</a></p>
+
+---
+
+<p align="center"><b>⭐ Si te gusta, dale una estrella: es lo que hace que otros lo encuentren.</b></p>
