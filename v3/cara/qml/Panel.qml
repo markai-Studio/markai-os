@@ -17,6 +17,7 @@
 // JC 24/11: el mismo vidrio que el modo agente, la barra, el dock y la barra de arriba (Vidrio.qml), algo más claro.
 import QtQuick
 import QtQuick.Window
+import "Textos.js" as T
 
 Window {
     id: p
@@ -41,7 +42,7 @@ Window {
     color: "transparent"
     visible: false
     flags: Qt.FramelessWindowHint
-    title: "Markai · panel"
+    title: T.t("Markai · panel")
     objectName: "panel"
 
     property real ap: 0
@@ -73,15 +74,15 @@ Window {
 
     readonly property string est: cara ? cara.estado : "reposo"
     readonly property string fraseEstado: !cara ? ""
-        : cara.escuchando || cara.micPedido ? "escuchando"
-        : cara.pasandoATexto ? "un momento…"
-        : est === "pienso" ? "pensando…"
-        : est === "trabajo" ? "trabajando…"
-        : est === "hablo" ? "hablando"
-        : est === "permiso" ? "espera tu respuesta"
-        : !puente.conectado ? "arrancando…"
-        : cara.dictandoEn.length ? "dictando"
-        : cara.trabajosFondo.length ? (cara.trabajosFondo.length === 1 ? "1 trabajo de fondo" : cara.trabajosFondo.length + " trabajos de fondo")
+        : cara.escuchando || cara.micPedido ? T.t("escuchando")
+        : cara.pasandoATexto ? T.t("un momento…")
+        : est === "pienso" ? T.t("pensando…")
+        : est === "trabajo" ? T.t("trabajando…")
+        : est === "hablo" ? T.t("hablando")
+        : est === "permiso" ? T.t("espera tu respuesta")
+        : !puente.conectado ? T.t("arrancando…")
+        : cara.dictandoEn.length ? T.t("dictando")
+        : cara.trabajosFondo.length ? (cara.trabajosFondo.length === 1 ? T.t("1 trabajo de fondo") : cara.trabajosFondo.length + T.t(" trabajos de fondo"))
         : ""
 
     // lo que va entendiendo al dictar, y «Corregir»: al campo
@@ -199,9 +200,9 @@ Window {
                 anchors { right: parent.right; rightMargin: Math.round(12 * p.s); verticalCenter: parent.verticalCenter }
                 spacing: Math.round(6 * p.s)
                 Repeater {
-                    model: [{ t: "+ Nueva", h: "nueva", d: "Conversación nueva" },
-                            { t: "⤢", h: "agente", d: "Modo agente (pantalla completa)" },
-                            { t: "✕", h: "cerrar", d: "Cerrar el panel" }]
+                    model: [{ t: T.t("+ Nueva"), h: "nueva", d: T.t("Conversación nueva") },
+                            { t: "⤢", h: "agente", d: T.t("Modo agente (pantalla completa)") },
+                            { t: "✕", h: "cerrar", d: T.t("Cerrar el panel") }]
                     Rectangle {
                         required property var modelData
                         width: Math.max(height, eb.implicitWidth + Math.round(18 * p.s)); height: Math.round(28 * p.s)
@@ -241,7 +242,7 @@ Window {
                 visible: !p.conversacion || p.conversacion.count === 0
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: "Pídeme algo. Mientras trabajas, aquí sigue la conversación."
+                text: T.t("Pídeme algo. Mientras trabajas, aquí sigue la conversación.")
                 color: tema.secundario
                 font.family: p.fuente; font.pixelSize: p.letra
             }
@@ -277,9 +278,9 @@ Window {
                     anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                     visible: campoP.text.length === 0
                     elide: Text.ElideRight
-                    text: !p.cara ? "" : p.cara.avisoCampo.length ? p.cara.avisoCampo : p.cara.avisoDictado.length ? p.cara.avisoDictado : p.cara.esperaClave ? "Pega la clave arriba, o pídeme otra cosa"
-                          : p.cara.pasandoATexto ? "Te entendí; un momento…"
-                          : p.cara.escuchando || p.cara.micPedido ? "Te escucho… al callar lo mando" : "Pídeme algo"
+                    text: !p.cara ? "" : p.cara.avisoCampo.length ? p.cara.avisoCampo : p.cara.avisoDictado.length ? p.cara.avisoDictado : p.cara.esperaClave ? T.t("Pega la clave arriba, o pídeme otra cosa")
+                          : p.cara.pasandoATexto ? T.t("Te entendí; un momento…")
+                          : p.cara.escuchando || p.cara.micPedido ? T.t("Te escucho… al callar lo mando") : T.t("Pídeme algo")
                     color: tema.secundario; font: campoP.font   // ≥ 4,5:1 sobre la placa (66 %), también con una ventana blanca detrás
                 }
             }

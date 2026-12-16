@@ -1,12 +1,20 @@
 [Desktop Entry]
 Type=Application
-Name=Guía de Markai
-GenericName=Qué puede hacer Markai
-Comment=Ejemplos de lo que le puedes pedir a Markai: tócalos y los hace
+Name=Markai guide
+Name[es]=Guía de Markai
+Name[it]=Guida di Markai
+GenericName=What Markai can do
+GenericName[es]=Qué puede hacer Markai
+GenericName[it]=Cosa può fare Markai
+Comment=Examples of what you can ask Markai: tap one and it does it
+Comment[es]=Ejemplos de lo que le puedes pedir a Markai: tócalos y los hace
+Comment[it]=Esempi di cosa puoi chiedere a Markai: toccane uno e lo fa
 Exec=/usr/bin/python3 /usr/lib/markai/v3/sistema/guia
 Icon=markai-guia
 Terminal=false
 Categories=Utility;Documentation;
-Keywords=guía;guia;ayuda;ayúdame;bienvenida;qué puedes hacer;ejemplos;markai;
+Keywords=guide;help;welcome;what can you do;examples;markai;
+Keywords[es]=guía;guia;ayuda;ayúdame;bienvenida;qué puedes hacer;ejemplos;markai;
+Keywords[it]=guida;aiuto;benvenuto;cosa sai fare;esempi;markai;
 # JC 28/11: abre algo de la cara (que ya está en marcha) y se va: sin el icono «abriéndose» en el dock
 StartupNotify=false

@@ -18,7 +18,7 @@ strip "$SAL/markai-dock"
 # La esfera es la misma de la barra (v3/cara/qml): se copia junto al dock con su líquido compilado. Y el vidrio de
 # Markai (JC 24/11: uno solo para el panel, el modo agente, la barra y el dock).
 mkdir -p "$SAL/qml"
-[ "$SAL" = "$AQUI" ] || cp "$AQUI/qml/Dock.qml" "$SAL/qml/"
+[ "$SAL" = "$AQUI" ] || cp "$AQUI/qml/Dock.qml" "$AQUI/qml/Textos.js" "$SAL/qml/"
 cp "$AQUI/../cara/qml/MarkaiEsfera.qml" "$AQUI/../cara/qml/Vidrio.qml" "$AQUI/../cara/qml/Tema.qml" "$SAL/qml/"
 /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" -o "$SAL/qml/esfera.frag.qsb" "$AQUI/../cara/qml/esfera.frag"
 echo "listo: $SAL/markai-dock ($(du -k "$SAL/markai-dock" | cut -f1) KB)"

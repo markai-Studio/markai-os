@@ -57,6 +57,14 @@ if [ -n "$ZONA" ] && [ -d /etc/calamares/modules ]; then
   printf 'region: "%s"\nzone: "%s"\n' "${ZONA%%/*}" "${ZONA#*/}" > /etc/calamares/modules/locale.conf
 fi
 
+# Idioma de las páginas propias del instalador: el del menú de arranque («locales=en_US.UTF-8» → inglés; «it_IT.UTF-8» → italiano; el resto,
+# español, que es lo que trae idioma.js de serie). Textos.js lo lee de ahí.
+IDIOMA=$(sed -n 's/.*locales=\([^ ]*\).*/\1/p' /proc/cmdline)
+case "$IDIOMA" in
+  en*) [ -d /etc/calamares/branding/markai ] && printf '// Escrito al arrancar del USB (1085-markai-instalador)\n.pragma library\nvar CODIGO = "en";\n' > /etc/calamares/branding/markai/idioma.js ;;
+  it*) [ -d /etc/calamares/branding/markai ] && printf '// Escrito al arrancar del USB (1085-markai-instalador)\n.pragma library\nvar CODIGO = "it";\n' > /etc/calamares/branding/markai/idioma.js ;;
+esac
+
 # Qué hay en los discos (solo leyendo), para la página «Tus archivos» del instalador (corrección del 30/10)
 [ -x /usr/lib/markai/discos-instalador ] && timeout 120 /usr/lib/markai/discos-instalador || true
 # Recoge lo que se elige en las páginas del instalador (solo 127.0.0.1, solo en vivo). --no-block: esto corre antes

@@ -378,7 +378,7 @@ poner_lo_nuevo() {
   # la voz sin internet (JC 26/11): su programa y licencias. La rápida (davefx) la baja la misma unidad que el dictado;
   # la natural (Kokoro), la suya, solo en equipos modernos
   install -m 644 "$C/sistema/voz_local.py" "$V3/sistema/" || return 1
-  install -m 644 "$C"/modelos/{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt} "$V3/sistema/modelos/" || return 1
+  install -m 644 "$C"/modelos/{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-piper-en_US-kristin.txt,LICENCIA-piper-it_IT-serena.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt} "$V3/sistema/modelos/" || return 1
   rm -f "$V3/sistema/modelos/LICENCIA-piper-es_MX-ald.txt"   # la ald ya no va (26/11)
   install -m 644 "$C"/unidades/markai-{dictado-bajar,voz-natural-bajar}.{service,timer} /etc/systemd/system/ || return 1
   # JC 24/11: un clic fuera cierra la barra. Ese arreglo vive en el programa compilado de la barra, que no va aquí: lo
@@ -402,12 +402,14 @@ poner_lo_nuevo() {
   fi
   if [[ -d $V3/cara/qml ]]; then   # la interfaz de la barra (QML, se lee al arrancar)
     install -m 644 "$C"/cara/*.qml "$V3/cara/qml/" || return 1
+    install -m 644 "$C"/cara/*.js "$V3/cara/qml/" || return 1                 # los textos por idioma (idioma-en 14/12)
     install -d -m 755 "$V3/cara/qml/protectores" || return 1                  # los protectores de diseño (JC 22/11)
     install -m 644 "$C"/cara/protectores/* "$V3/cara/qml/protectores/" || return 1
     for q in "$C"/cara/*.qsb; do [[ -e $q ]] || continue; install -m 644 "$q" "$V3/cara/qml/" || return 1; done
   fi
   if [[ -d $V3/dock/qml ]]; then   # la papelera en el dock (JC 19/11)
     install -m 644 "$C/dock/Dock.qml" "$V3/dock/qml/" || return 1
+    install -m 644 "$C/dock/Textos.js" "$V3/dock/qml/" || return 1         # sus textos por idioma (idioma-en 14/12)
     install -m 644 "$C/dock/Vidrio.qml" "$V3/dock/qml/" || return 1         # el vidrio de Markai (JC 24/11)
     install -m 644 "$C/dock/Tema.qml" "$V3/dock/qml/" || return 1           # sus colores, claro y oscuro (lupa 30/11)
     install -m 644 "$C/dock/MarkaiEsfera.qml" "$V3/dock/qml/" || return 1   # la del inicio de Plasma (JC 24/11)

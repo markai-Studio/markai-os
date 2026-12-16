@@ -12,6 +12,7 @@
 // posición); el desenfoque de KWin solo detrás del menú (no de toda la pantalla).
 import QtQuick
 import QtQuick.Window
+import "Textos.js" as T
 
 Window {
     id: w
@@ -24,7 +25,7 @@ Window {
     color: "transparent"
     visible: false
     flags: Qt.FramelessWindowHint
-    title: "Markai · inicio"
+    title: T.t("Markai · inicio")
     objectName: "apps"
 
     // medidas (maqueta a 1366 × 768): ~46 % del ancho, sin pasar de 700 px
@@ -84,20 +85,20 @@ Window {
     // Las fijas: las del dock y las de siempre, con nombres sencillos (los mismos del dock); una por nombre
     // JC 26/11: la guía de Markai, la primera de las fijas (siempre a mano; su lanzador: v3/sistema/markai-guia.desktop)
     readonly property var preferidas: [
-        ["markai-guia", "Guía"], ["org.kde.dolphin", "Archivos"], ["firefox", "Internet"], ["firefox-esr", "Internet"], ["org.mozilla.firefox", "Internet"],
-        ["thunderbird", "Correo"], ["org.mozilla.Thunderbird", "Correo"], ["libreoffice-writer", "Textos"],
-        ["libreoffice-calc", "Hojas"], ["org.kde.okular", "Documentos"], ["org.kde.kate", "Notas"],
-        ["org.kde.kcalc", "Calculadora"], ["kcalc", "Calculadora"], ["org.gnome.Calculator", "Calculadora"],
-        ["systemsettings", "Preferencias"]]
+        ["markai-guia", T.t("Guía")], ["org.kde.dolphin", T.t("Archivos")], ["firefox", "Internet"], ["firefox-esr", "Internet"], ["org.mozilla.firefox", "Internet"],
+        ["thunderbird", T.t("Correo")], ["org.mozilla.Thunderbird", T.t("Correo")], ["libreoffice-writer", T.t("Textos")],
+        ["libreoffice-calc", T.t("Hojas")], ["org.kde.okular", T.t("Documentos")], ["org.kde.kate", T.t("Notas")],
+        ["org.kde.kcalc", T.t("Calculadora")], ["kcalc", T.t("Calculadora")], ["org.gnome.Calculator", T.t("Calculadora")],
+        ["systemsettings", T.t("Preferencias")]]
     // Sin historial todavía: estas, en este orden (JC usa la Consola; para el resto, lo de todos los días)
     readonly property var deSerie: ["firefox", "org.mozilla.firefox", "firefox-esr", "org.kde.dolphin", "org.kde.konsole",
         "libreoffice-writer", "thunderbird", "org.mozilla.Thunderbird", "org.kde.kcalc", "kcalc", "org.kde.okular", "systemsettings"]
     // nombres sencillos para las más usadas (los mismos de las fijas, más la consola)
-    readonly property var sencillos: ({ "org.kde.dolphin": "Archivos", "firefox": "Internet", "firefox-esr": "Internet",
-        "org.mozilla.firefox": "Internet", "thunderbird": "Correo", "org.mozilla.Thunderbird": "Correo",
-        "libreoffice-writer": "Textos", "libreoffice-calc": "Hojas", "org.kde.okular": "Documentos", "org.kde.kate": "Notas",
-        "org.kde.kcalc": "Calculadora", "kcalc": "Calculadora", "org.gnome.Calculator": "Calculadora",
-        "systemsettings": "Preferencias", "org.kde.konsole": "Consola" })
+    readonly property var sencillos: ({ "org.kde.dolphin": T.t("Archivos"), "firefox": "Internet", "firefox-esr": "Internet",
+        "org.mozilla.firefox": "Internet", "thunderbird": T.t("Correo"), "org.mozilla.Thunderbird": T.t("Correo"),
+        "libreoffice-writer": T.t("Textos"), "libreoffice-calc": T.t("Hojas"), "org.kde.okular": T.t("Documentos"), "org.kde.kate": T.t("Notas"),
+        "org.kde.kcalc": T.t("Calculadora"), "kcalc": T.t("Calculadora"), "org.gnome.Calculator": T.t("Calculadora"),
+        "systemsettings": T.t("Preferencias"), "org.kde.konsole": T.t("Consola") })
     function idDe(app) { return String(app.ruta || "").split("/").pop().replace(/\.desktop$/, "") }
     function calcFijas() {
         const por = {}
@@ -293,7 +294,7 @@ Window {
                             anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                             visible: buscador.text.length === 0
                             elide: Text.ElideRight
-                            text: "Busca una aplicación, un archivo o pregúntale a Markai"
+                            text: T.t("Busca una aplicación, un archivo o pregúntale a Markai")
                             color: tema.tenue; font: buscador.font
                         }
                     }
@@ -307,7 +308,7 @@ Window {
                     Text {
                         x: Math.round(12 * w.s); width: parent.width - 2 * x
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Pregúntale a Markai: «" + w.filtro + "»" + (w.vistas.length === 0 ? "   ↵" : "")
+                        text: T.t("Pregúntale a Markai: «") + w.filtro + T.t("»") + (w.vistas.length === 0 ? "   ↵" : "")
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: tema.acento; font.family: w.fuente; font.pixelSize: w.px(w.letra - 1)
@@ -324,11 +325,11 @@ Window {
 
                     Item {
                         width: parent.width; height: Math.round(22 * w.s)
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: "Más usadas"; color: tema.texto
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: T.t("Más usadas"); color: tema.texto
                                font.family: w.fuente; font.pixelSize: w.px(w.letra - 1); font.weight: Font.Medium }
                         Text {
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            text: "Todas  →"
+                            text: T.t("Todas  →")
                             color: zonaTodas.containsMouse ? tema.fuerte : tema.tenue
                             font.family: w.fuente; font.pixelSize: w.px(w.letra - 2)
                             MouseArea { id: zonaTodas; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
@@ -348,11 +349,11 @@ Window {
                     }
                     Text {
                         visible: w.usadas.length === 0
-                        text: "Todavía no encuentro tus aplicaciones."
+                        text: T.t("Todavía no encuentro tus aplicaciones.")
                         color: tema.tenue; font.family: w.fuente; font.pixelSize: w.px(w.letra - 1)
                     }
 
-                    Text { visible: w.fijasVisibles.length > 0; text: "Fijas"; color: tema.texto
+                    Text { visible: w.fijasVisibles.length > 0; text: T.t("Fijas"); color: tema.texto
                            font.family: w.fuente; font.pixelSize: w.px(w.letra - 1); font.weight: Font.Medium }
                     Grid {
                         visible: w.fijasVisibles.length > 0
@@ -367,15 +368,15 @@ Window {
                         }
                     }
 
-                    Text { text: "Tu equipo"; color: tema.texto; font.family: w.fuente; font.pixelSize: w.px(w.letra - 1); font.weight: Font.Medium }
+                    Text { text: T.t("Tu equipo"); color: tema.texto; font.family: w.fuente; font.pixelSize: w.px(w.letra - 1); font.weight: Font.Medium }
                     Row {
                         id: filaEquipo
                         width: parent.width
                         spacing: Math.round(8 * w.s)
                         readonly property var tejas: [
-                            { t: "Preferencias", d: "pantalla, sonido, wifi", h: "ajustes", ok: w.rutaAjustes.length > 0 },
-                            { t: "Conectar cuentas", d: "correo, IA, voz", h: "cuentas", ok: true },
-                            { t: "Instalar programas", d: "la tienda", h: "tienda", ok: w.rutaTienda.length > 0 }].filter(x => x.ok)
+                            { t: "Preferencias", d: T.t("pantalla, sonido, wifi"), h: "ajustes", ok: w.rutaAjustes.length > 0 },
+                            { t: T.t("Conectar cuentas"), d: T.t("correo, IA, voz"), h: "cuentas", ok: true },
+                            { t: T.t("Instalar programas"), d: T.t("la tienda"), h: "tienda", ok: w.rutaTienda.length > 0 }].filter(x => x.ok)
                         Repeater {
                             model: filaEquipo.tejas
                             Rectangle {
@@ -412,7 +413,7 @@ Window {
                         width: parent.width; height: Math.round(22 * w.s)
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "←  Volver"
+                            text: T.t("←  Volver")
                             color: zonaVolver.containsMouse ? tema.fuerte : tema.tenue
                             font.family: w.fuente; font.pixelSize: w.px(w.letra - 2)
                             MouseArea { id: zonaVolver; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
@@ -421,8 +422,8 @@ Window {
                         }
                         Text {
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            text: w.buscando ? (w.vistas.length === 1 ? "1 aplicación" : w.vistas.length + " aplicaciones")
-                                             : "Todas las aplicaciones"
+                            text: w.buscando ? (w.vistas.length === 1 ? T.t("1 aplicación") : w.vistas.length + T.t(" aplicaciones"))
+                                             : T.t("Todas las aplicaciones")
                             color: tema.texto; font.family: w.fuente; font.pixelSize: w.px(w.letra - 1); font.weight: Font.Medium
                         }
                     }
@@ -457,7 +458,7 @@ Window {
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
                             visible: w.vistas.length === 0 && w.buscando
-                            text: "No la encuentro. Pulsa Intro y se lo pido a Markai."
+                            text: T.t("No la encuentro. Pulsa Intro y se lo pido a Markai.")
                             color: tema.tenue; font.family: w.fuente; font.pixelSize: w.px(w.letra - 1)
                         }
                     }
@@ -473,16 +474,16 @@ Window {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - x - filaSiNo.width - Math.round(24 * w.s)
                         wrapMode: Text.Wrap
-                        text: (w.confirmar === "reiniciar" ? "¿Reinicio el equipo ahora?"
-                               : w.confirmar === "salir" ? "¿Cierro la sesión ahora?" : "¿Apago el equipo ahora?")
-                              + " Lo que no hayas guardado se pierde."
+                        text: (w.confirmar === "reiniciar" ? T.t("¿Reinicio el equipo ahora?")
+                               : w.confirmar === "salir" ? T.t("¿Cierro la sesión ahora?") : T.t("¿Apago el equipo ahora?"))
+                              + T.t(" Lo que no hayas guardado se pierde.")
                         color: tema.notaTexto; font.family: w.fuente; font.pixelSize: w.px(w.letra - 2)
                     }
                     Row {
                         id: filaSiNo
                         anchors { right: parent.right; rightMargin: Math.round(10 * w.s); verticalCenter: parent.verticalCenter }
                         spacing: Math.round(6 * w.s)
-                        Boton { texto: w.confirmar === "reiniciar" ? "Reiniciar" : w.confirmar === "salir" ? "Cerrar sesión" : "Apagar"
+                        Boton { texto: w.confirmar === "reiniciar" ? T.t("Reiniciar") : w.confirmar === "salir" ? T.t("Cerrar sesión") : T.t("Apagar")
                                 principal: true; s: w.s; letra: w.letra
                                 onPulsado: { const acc = w.confirmar; w.confirmar = ""; w.salir(); programas.sistema(acc + "-ya") } }
                         Boton { texto: "No"; s: w.s; letra: w.letra; onPulsado: w.confirmar = "" }
@@ -522,18 +523,18 @@ Window {
                         id: acciones
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: Math.round(6 * w.s)
-                        Boton { texto: "Bloquear"; s: w.s; letra: w.letra; onPulsado: w.sistema("bloquear") }
-                        Boton { visible: w.masOpciones; texto: "Suspender"; s: w.s; letra: w.letra; onPulsado: w.sistema("suspender") }
-                        Boton { texto: "Reiniciar"; s: w.s; letra: w.letra; onPulsado: w.sistema("reiniciar") }
-                        Boton { texto: "Apagar"; s: w.s; letra: w.letra; onPulsado: w.sistema("apagar") }
+                        Boton { texto: T.t("Bloquear"); s: w.s; letra: w.letra; onPulsado: w.sistema("bloquear") }
+                        Boton { visible: w.masOpciones; texto: T.t("Suspender"); s: w.s; letra: w.letra; onPulsado: w.sistema("suspender") }
+                        Boton { texto: T.t("Reiniciar"); s: w.s; letra: w.letra; onPulsado: w.sistema("reiniciar") }
+                        Boton { texto: T.t("Apagar"); s: w.s; letra: w.letra; onPulsado: w.sistema("apagar") }
                     }
                 }
                 Row {   // las de la cuenta (al tocar a la persona)
                     visible: w.verCuenta && w.masOpciones
                     x: Math.round(38 * w.s)
                     spacing: Math.round(6 * w.s)
-                    Boton { texto: "Cerrar sesión"; s: w.s; letra: w.letra; onPulsado: w.sistema("salir") }
-                    Boton { visible: w.cuentas > 1; texto: "Cambiar de usuario"; s: w.s; letra: w.letra; onPulsado: w.sistema("cambiar") }
+                    Boton { texto: T.t("Cerrar sesión"); s: w.s; letra: w.letra; onPulsado: w.sistema("salir") }
+                    Boton { visible: w.cuentas > 1; texto: T.t("Cambiar de usuario"); s: w.s; letra: w.letra; onPulsado: w.sistema("cambiar") }
                 }
             }
         }
@@ -627,7 +628,7 @@ Window {
             width: textoDock.implicitWidth + Math.round(18 * celda.s); height: Math.round(26 * celda.s); radius: height / 2
             color: zonaDock.containsMouse ? tema.fuerte : tema.tinta(0.9)
             Text { id: textoDock; anchors.centerIn: parent; color: tema.sobreLleno
-                   text: celda.alDock === 2 ? "En el dock ✓" : "Poner en el dock"
+                   text: celda.alDock === 2 ? T.t("En el dock ✓") : T.t("Poner en el dock")
                    font.family: "Schibsted Grotesk"; font.pixelSize: Math.max(13, celda.letra - 4); font.weight: Font.Medium }
             MouseArea {
                 id: zonaDock; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -648,7 +649,7 @@ Window {
             y: Math.round(34 * celda.s)
             width: textoQuitar.implicitWidth + Math.round(18 * celda.s); height: Math.round(26 * celda.s); radius: height / 2
             color: zonaQuitar.containsMouse ? tema.fuerte : tema.tinta(0.9)
-            Text { id: textoQuitar; anchors.centerIn: parent; color: tema.sobreLleno; text: "Desinstalar…"
+            Text { id: textoQuitar; anchors.centerIn: parent; color: tema.sobreLleno; text: T.t("Desinstalar…")
                    font.family: "Schibsted Grotesk"; font.pixelSize: Math.max(13, celda.letra - 4); font.weight: Font.Medium }
             MouseArea {
                 id: zonaQuitar; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

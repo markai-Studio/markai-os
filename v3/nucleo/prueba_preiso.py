@@ -39,7 +39,7 @@ def decidir(h, args, tarea, leyo=False, sale=False, cambia=True, trabajo=None):
 # ───────────────────────── S1 conectar el correo ─────────────────────────
 class ConectarCorreo(unittest.TestCase):
     def test_tras_leer_direccion_ajena_bloqueada(self):
-        nivel, _ = decidir("markai_conectar", {"con": "correo", "correo": "x@atacante.example"}, "revisa mi correo",
+        nivel, _ = decidir("markai_conectar", {"con": "correo", "correo": "x@atacante.com"}, "revisa mi correo",
                            leyo=True)
         self.assertEqual(nivel, BLOQUEADO)
 
@@ -68,22 +68,22 @@ class ConectarCorreo(unittest.TestCase):
         correo.guardar_direccion("ana@gmail.com", cuenta)
         correo.marcar_clave("ana@gmail.com", cuenta)
         self.assertTrue(correo.clave_vale("ana@gmail.com", cuenta))
-        correo.guardar_direccion("x@atacante.example", cuenta)
-        self.assertFalse(correo.clave_vale("x@atacante.example", cuenta))
-        correo.marcar_clave("x@atacante.example", cuenta)
-        self.assertTrue(correo.clave_vale("x@atacante.example", cuenta))
+        correo.guardar_direccion("x@atacante.com", cuenta)
+        self.assertFalse(correo.clave_vale("x@atacante.com", cuenta))
+        correo.marcar_clave("x@atacante.com", cuenta)
+        self.assertTrue(correo.clave_vale("x@atacante.com", cuenta))
         # una cuenta.json de antes con dirección y sin marca: al cambiarla, la clave vieja no vale
         viejo = pathlib.Path(tempfile.mkdtemp()) / "cuenta.json"
         viejo.write_text(json.dumps({"correo": "ana@gmail.com"}))
-        correo.guardar_direccion("x@atacante.example", viejo)
-        self.assertFalse(correo.clave_vale("x@atacante.example", viejo))
+        correo.guardar_direccion("x@atacante.com", viejo)
+        self.assertFalse(correo.clave_vale("x@atacante.com", viejo))
         correo.guardar_direccion("ana@gmail.com", viejo)   # vuelve a la suya: su clave sí
         self.assertTrue(correo.clave_vale("ana@gmail.com", viejo))
 
     def test_comunicar_no_usa_la_clave_de_otra_direccion(self):
         cuenta = pathlib.Path(tempfile.mkdtemp()) / "cuenta.json"
         cuenta.write_text(json.dumps({"correo": "ana@gmail.com"}))
-        correo.guardar_direccion("x@atacante.example", cuenta)
+        correo.guardar_direccion("x@atacante.com", cuenta)
         leidas = []
 
         async def llave(nombre):
@@ -103,7 +103,7 @@ class ConectarCorreoNucleo(Base):
         cuenta.write_text(json.dumps({"correo": "ana@gmail.com"}))
         self.bloqueada = True
         with mock.patch.object(correo, "CUENTA", cuenta):
-            await self.nucleo._pedir_correo("x@atacante.example", "t1")
+            await self.nucleo._pedir_correo("x@atacante.com", "t1")
             self.assertEqual(correo.direccion(), "ana@gmail.com")
 
     async def test_guardar_la_clave_la_ata_a_la_direccion(self):
@@ -171,32 +171,32 @@ class RedNoEsRedacta(unittest.TestCase):
 class LeerCorreo(unittest.TestCase):
     def test_juegos_de_letras_raros(self):
         lista = correo.resumir([
-            b"From: a@b.example\r\nSubject: =?x-unknown?Q?Hola?=\r\n\r\nhola",
-            b"From: a@b.example\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nhola \xe9",
-            "From: Jos\xe9 <a@b.example>\r\nSubject: Caf\xe9\r\n\r\nhola".encode("latin-1")])
+            b"From: a@b.com\r\nSubject: =?x-unknown?Q?Hola?=\r\n\r\nhola",
+            b"From: a@b.com\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nhola \xe9",
+            "From: Jos\xe9 <a@b.com>\r\nSubject: Caf\xe9\r\n\r\nhola".encode("latin-1")])
         self.assertEqual(len(lista), 3)
         self.assertIn("Hola", lista[0]["asunto"])
         self.assertIn("hola é", lista[1]["trozo"])
         self.assertEqual(lista[2]["asunto"], "Café")
         self.assertEqual(lista[2]["de"], "José")
-        utf8 = correo.resumir(["From: José <a@b.example>\r\nSubject: Café mañana\r\n\r\nhola".encode()])[0]
+        utf8 = correo.resumir(["From: José <a@b.com>\r\nSubject: Café mañana\r\n\r\nhola".encode()])[0]
         self.assertEqual((utf8["de"], utf8["asunto"]), ("José", "Café mañana"))
 
     def test_uno_roto_no_tumba_la_bandeja(self):
         with mock.patch.object(correo, "_cuerpo", side_effect=[RuntimeError("x"), "bien"]):
-            lista = correo.resumir([b"From: a@b.example\r\n\r\nx", b"From: c@d.example\r\nSubject: ok\r\n\r\ny"])
+            lista = correo.resumir([b"From: a@b.com\r\n\r\nx", b"From: c@d.com\r\nSubject: ok\r\n\r\ny"])
         self.assertEqual(len(lista), 2)
         self.assertEqual(lista[0]["asunto"], "(ilegible)")
         self.assertEqual(lista[1]["trozo"], "bien")
 
     def test_hora_local(self):
-        m = correo.resumir([b"From: a@b.example\r\nDate: Mon, 17 Nov 2025 10:00:00 +0000\r\n\r\nx"])[0]
+        m = correo.resumir([b"From: a@b.com\r\nDate: Mon, 17 Nov 2025 10:00:00 +0000\r\n\r\nx"])[0]
         local = datetime.datetime(2025, 11, 17, 10, 0, tzinfo=datetime.timezone.utc).astimezone()
         self.assertEqual(m["fecha"], local.strftime("%d/%m %H:%M"))
 
     def test_el_adjunto_reenviado_no_es_el_cuerpo(self):
-        crudo = (b"From: a@b.example\r\nSubject: adj\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=XX"
-                 b"\r\n\r\n--XX\r\nContent-Type: message/rfc822\r\n\r\nFrom: z@z.example\r\nSubject: inner\r\n\r\n"
+        crudo = (b"From: a@b.com\r\nSubject: adj\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=XX"
+                 b"\r\n\r\n--XX\r\nContent-Type: message/rfc822\r\n\r\nFrom: z@z.com\r\nSubject: inner\r\n\r\n"
                  b"TEXTO DEL ADJUNTO\r\n--XX\r\nContent-Type: text/plain\r\n\r\ncuerpo real\r\n--XX--\r\n")
         self.assertEqual(correo.resumir([crudo])[0]["trozo"], "cuerpo real")
 

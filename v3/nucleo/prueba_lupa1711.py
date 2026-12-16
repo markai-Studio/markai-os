@@ -99,7 +99,7 @@ class DireccionPorPedido(ConPregunta):
 
     async def test_envialo_o_mandalo_con_la_direccion_completan(self):
         for texto, d in (("envíalo a pedro arroba gmail punto com", "pedro@gmail.com"),
-                         ("mándalo a ana@x.example", "ana@x.example"), ("ana@x.example", "ana@x.example"),
+                         ("mándalo a ana@x.com", "ana@x.com"), ("ana@x.com", "ana@x.com"),
                          ("ramonkar123, ramonkar con K, arroba icloud", "ramonkar123@icloud.com"),
                          ("es ana arroba gmail punto com", "ana@gmail.com")):
             with self.subTest(texto=texto):
@@ -108,12 +108,12 @@ class DireccionPorPedido(ConPregunta):
                 self.assertEqual(calls[:1], [("comunicar", "redactar", {"asunto": "Hola", "texto": "Hola", "para": d})])
 
     async def test_otra_orden_con_direccion_no(self):
-        for texto in ("busca los correos de ana@x.example", "no, mejor busca los correos de ana@x.example",
-                      "envíale un correo nuevo a ana@x.example y busca los de pedro"):
+        for texto in ("busca los correos de ana@x.com", "no, mejor busca los correos de ana@x.com",
+                      "envíale un correo nuevo a ana@x.com y busca los de pedro"):
             with self.subTest(texto=texto):
                 self.esperando()
                 calls = await self.atender(texto)
-                self.assertNotIn(("comunicar", "redactar", {"asunto": "Hola", "texto": "Hola", "para": "ana@x.example"}),
+                self.assertNotIn(("comunicar", "redactar", {"asunto": "Hola", "texto": "Hola", "para": "ana@x.com"}),
                                  calls)
 
 

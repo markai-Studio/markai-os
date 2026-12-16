@@ -5,6 +5,7 @@
    Sin internet también se instala: lo que la necesite, Markai lo hace después. */
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
+import "Textos.js" as T
 
 Rectangle {
     id: pagina
@@ -47,7 +48,7 @@ Rectangle {
         pedir("POST", "/", { clave: "wifi", valor: { red: red, clave: clave } }, function (codigo, d) {
             conectando = false
             if (codigo === 200 && d && d.ok) { elegida = ""; mirar() }
-            else aviso = "No he podido conectar con «" + red + "». Revisa la clave y prueba otra vez."
+            else aviso = T.t("No he podido conectar con «") + red + T.t("». Revisa la clave y prueba otra vez.")
         })
     }
     Component.onCompleted: mirar()
@@ -60,17 +61,17 @@ Rectangle {
         spacing: 16
 
         Text {
-            text: "Internet"
+            text: T.t("Internet")
             color: "#000000"; font.family: "Schibsted Grotesk"; font.pixelSize: 40; font.weight: Font.Bold; font.letterSpacing: -0.8
         }
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: pagina.cargando ? "Mirando la conexión…"
-                : pagina.recordar ? "Ya tienes internet con «" + pagina.ssid + "». Escribe su clave una vez para que el equipo instalado la recuerde (o sigue y la pones después)."
-                : pagina.conectado ? "Ya tienes internet" + (pagina.nombre === "cable" ? " por cable." : pagina.nombre ? " con «" + pagina.nombre + "»." : ".")
-                                     + " Puedes seguir."
-                : "Conéctate para dejarlo todo listo al instalar. Sin internet también se instala: lo que falte lo hago después."
+            text: pagina.cargando ? T.t("Mirando la conexión…")
+                : pagina.recordar ? T.t("Ya tienes internet con «") + pagina.ssid + T.t("». Escribe su clave una vez para que el equipo instalado la recuerde (o sigue y la pones después).")
+                : pagina.conectado ? T.t("Ya tienes internet") + (pagina.nombre === "cable" ? T.t(" por cable.") : pagina.nombre ? T.t(" con «") + pagina.nombre + T.t("».") : ".")
+                                     + T.t(" Puedes seguir.")
+                : T.t("Conéctate para dejarlo todo listo al instalar. Sin internet también se instala: lo que falte lo hago después.")
             color: "#333333"; font.family: "Schibsted Grotesk"; font.pixelSize: 17
         }
 
@@ -102,7 +103,7 @@ Rectangle {
                     visible: pagina.redes.length === 0
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: "No veo ninguna red wifi. Puedes enchufar un cable o seguir sin internet."
+                    text: T.t("No veo ninguna red wifi. Puedes enchufar un cable o seguir sin internet.")
                     color: "#6A6A6A"; font.family: "Schibsted Grotesk"; font.pixelSize: 16
                 }
                 Repeater {
@@ -126,8 +127,8 @@ Rectangle {
                         Text {
                             anchors { right: parent.right; rightMargin: 18 }
                             y: 19
-                            text: (fila.modelData.segura ? "con clave · " : "abierta · ")
-                                  + (fila.modelData.senal > 66 ? "muy buena" : fila.modelData.senal > 33 ? "buena" : "débil")
+                            text: (fila.modelData.segura ? T.t("con clave · ") : T.t("abierta · "))
+                                  + (fila.modelData.senal > 66 ? T.t("muy buena") : fila.modelData.senal > 33 ? T.t("buena") : T.t("débil"))
                             color: "#6A6A6A"; font.family: "Schibsted Grotesk"; font.pixelSize: 14
                         }
                         MouseArea {
@@ -159,7 +160,7 @@ Rectangle {
                                     Text {
                                         visible: campo.text.length === 0
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "Clave del wifi"
+                                        text: T.t("Clave del wifi")
                                         color: "#9E9E9E"; font: campo.font
                                     }
                                 }
@@ -167,7 +168,7 @@ Rectangle {
                             Text {
                                 id: verClave
                                 property bool ver: false
-                                text: ver ? "Ocultar" : "Ver"
+                                text: ver ? T.t("Ocultar") : T.t("Ver")
                                 color: "#333333"; font.family: "Schibsted Grotesk"; font.pixelSize: 15
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: verClave.ver = !verClave.ver }
                             }
@@ -176,7 +177,7 @@ Rectangle {
                                 color: pagina.conectando ? "#6A6A6A" : "#000000"
                                 Text {
                                     anchors.centerIn: parent
-                                    text: pagina.conectando ? "Conectando…" : "Conectar"
+                                    text: pagina.conectando ? T.t("Conectando…") : T.t("Conectar")
                                     color: "#FFFFFF"; font.family: "Schibsted Grotesk"; font.pixelSize: 16; font.weight: Font.Medium
                                 }
                                 MouseArea {
@@ -199,7 +200,7 @@ Rectangle {
         }
         Text {
             visible: !pagina.conectado && !pagina.cargando
-            text: "Buscar otra vez"
+            text: T.t("Buscar otra vez")
             color: "#000000"; font.family: "Schibsted Grotesk"; font.pixelSize: 15; font.underline: true
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pagina.mirar() }
         }

@@ -21,6 +21,7 @@ for _ruta in ("/usr/lib/markai/v3/nucleo", str(pathlib.Path(__file__).resolve().
         sys.path.insert(0, _ruta)
         break
 import copias  # noqa: E402
+from idioma import t  # noqa: E402
 
 
 def anunciar(texto, memoria=None):
@@ -50,7 +51,7 @@ def main(argv=()):
         print(texto)
         return 0
     if not anunciar(texto, toca[0]):
-        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "Copia de seguridad", texto], check=False)
+        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", t("aviso_copias_titulo") or "Copia de seguridad", texto], check=False)
     copias.ofrecida()
     return 0
 

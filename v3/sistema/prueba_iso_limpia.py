@@ -261,7 +261,7 @@ class Comprobacion(unittest.TestCase):
         # Sin la configuración de git (otro equipo, otro usuario): el correo de JC se busca igual, también en la
         # documentación (lista blanca de lo genérico, no de lo personal). Por trozos: aquí tampoco va escrito.
         dato = "juan" + "kor" + "227"
-        poner(self.fs, "usr/share/doc/markai-algo/notas.txt", f"escribir a {dato}@ejemplo.example\n")
+        poner(self.fs, "usr/share/doc/markai-algo/notas.txt", f"escribir a {dato}@ejemplo.com\n")
         vacio = self.t / "gitconfig-vacio"
         vacio.write_text("")
         env = dict(os.environ, GIT_CONFIG_GLOBAL=str(vacio), GIT_CONFIG_NOSYSTEM="1")

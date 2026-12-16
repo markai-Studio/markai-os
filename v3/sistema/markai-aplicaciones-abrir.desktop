@@ -1,7 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Aplicaciones de Markai
-Comment=Abre la lista de aplicaciones para desinstalar una
+Name=Markai apps
+Name[es]=Aplicaciones de Markai
+Name[it]=Applicazioni di Markai
+Comment=Opens the list of apps so you can uninstall one
+Comment[es]=Abre la lista de aplicaciones para desinstalar una
+Comment[it]=Apre l'elenco delle applicazioni per disinstallarne una
 Exec=/usr/bin/python3 /usr/lib/markai/v3/sistema/aplicaciones %u
 Icon=preferences-desktop-default-applications
 NoDisplay=true

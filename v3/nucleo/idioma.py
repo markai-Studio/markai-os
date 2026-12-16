@@ -25,7 +25,8 @@ def _cargar(codigo):
     return {}
 
 
-TEXTOS = {**_cargar("es"), **_cargar(_codigo())}  # lo que falte en otro idioma, en español
+CODIGO = _codigo() if _codigo() in ("es", "en", "it") else "es"   # LANG=C.UTF-8 y similares: español
+TEXTOS = {**_cargar("es"), **_cargar(CODIGO)}  # lo que falte en otro idioma, en español
 
 
 def t(clave, **datos):

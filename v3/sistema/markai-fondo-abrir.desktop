@@ -1,8 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Poner como fondo de escritorio
+Name=Set as desktop background
 Name[es]=Poner como fondo de escritorio
-Comment=Usa esta imagen como fondo del escritorio
+Name[it]=Imposta come sfondo della scrivania
+Comment=Use this image as your desktop background
+Comment[es]=Usa esta imagen como fondo del escritorio
+Comment[it]=Usa questa immagine come sfondo della scrivania
 Exec=plasma-apply-wallpaperimage %f
 Icon=preferences-desktop-wallpaper
 Terminal=false

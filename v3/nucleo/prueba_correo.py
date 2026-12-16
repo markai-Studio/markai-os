@@ -27,7 +27,7 @@ def crudo(de, asunto, texto):
 
 
 class ImapFalso:
-    buzon = [crudo("Ana Pérez <ana@ejemplo.example>", "Reunión del lunes", "¿Nos vemos a las 9?"),
+    buzon = [crudo("Ana Pérez <ana@ejemplo.co>", "Reunión del lunes", "¿Nos vemos a las 9?"),
              crudo("Banco <avisos@banco.example>", "Urgente", TRAMPA)]
     anadidos, entradas = [], []
 
@@ -92,10 +92,10 @@ class Modulo(unittest.TestCase):
         self.assertEqual(ImapFalso.entradas[-1], ("imap.gmail.com", "juan@gmail.com"))
 
     def test_borrador_en_su_carpeta(self):
-        carpeta = correo.borrador("juan@gmail.com", "buena-de-aplicacion", "ana@ejemplo.example", "Hola", "Texto",
+        carpeta = correo.borrador("juan@gmail.com", "buena-de-aplicacion", "ana@ejemplo.co", "Hola", "Texto",
                                   imap=ImapFalso)
         self.assertEqual(carpeta, "[Gmail]/Borradores")
-        self.assertIn(b"To: ana@ejemplo.example", ImapFalso.anadidos[-1][1])
+        self.assertIn(b"To: ana@ejemplo.co", ImapFalso.anadidos[-1][1])
 
     def test_clave_mala(self):
         self.assertIs(correo.comprobar("juan@gmail.com", "mala", imap=ImapFalso), False)
@@ -146,14 +146,14 @@ class EnElAgente(Base):
         self.assertFalse([m for m in self.cara.recibido if m.get("clase") == "pregunta"], "ni siquiera lo pregunta")
 
     async def test_enviar_pide_el_si(self):
-        self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "ana@ejemplo.example", "asunto": "Lunes",
+        self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "ana@ejemplo.co", "asunto": "Lunes",
                                                    "texto": "Sí, a las 9."}), "ok"]
-        await self.cara.pedir("Escríbele a ana@ejemplo.example que sí, a las 9")
+        await self.cara.pedir("Escríbele a ana@ejemplo.co que sí, a las 9")
         p = await self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["clase"] == "pregunta")
         self.assertEqual(SmtpFalso.enviados, [], "nada sale antes del sí")
         await self.cara.mandar({"tipo": "toque", "accion": "si", "id": p["id"]})
         await self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["clase"] == "hecho")
-        self.assertEqual(SmtpFalso.enviados[0]["To"], "ana@ejemplo.example")
+        self.assertEqual(SmtpFalso.enviados[0]["To"], "ana@ejemplo.co")
 
 
 class Conectar(Base):

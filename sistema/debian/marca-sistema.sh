@@ -69,8 +69,10 @@ CARTERA
 # El acceso del escritorio en vivo: «Instalar Markai OS», no «Install Debian»
 for f in /usr/share/applications/{calamares-,}install-debian.desktop /etc/skel/Desktop/{calamares-,}install-debian.desktop; do
   [[ -f "$f" ]] || continue
-  sed -i -e 's/^Name=.*/Name=Instalar Markai OS/' -e '/^Name\[/d' -e 's/^Icon=.*/Icon=markai/' \
-         -e 's/^Comment=.*/Comment=Instala Markai OS en este computador/' -e '/^Comment\[/d' "$f"
+  # JC 15/12 (una ISO, dos idiomas): en inglés «Install Markai OS»; en español (Name[es]) como siempre; en italiano (Name[it])
+  sed -i -e '/^Name\[/d' -e '/^Comment\[/d' -e 's/^Icon=.*/Icon=markai/' \
+         -e 's/^Name=.*/Name=Install Markai OS\nName[es]=Instalar Markai OS\nName[it]=Installa Markai OS/' \
+         -e 's/^Comment=.*/Comment=Install Markai OS on this computer\nComment[es]=Instala Markai OS en este computador\nComment[it]=Installa Markai OS su questo computer/' "$f"
 done
 
 # Instalador con nuestra marca
@@ -89,13 +91,13 @@ if [[ -d /etc/calamares ]]; then
   install -d "$MODULOS/markai" && install -m 644 "$ORIGEN"/calamares/modulos/markai/{main.py,module.desc} "$MODULOS/markai/"
   # Doble arranque (28/11): en «Manual», la partición EFI que ya hay (la de Windows y el otro Linux) aunque no se marque
   install -d "$MODULOS/markai-esp" && install -m 644 "$ORIGEN"/calamares/modulos/markai-esp/{main.py,module.desc} "$MODULOS/markai-esp/"
-  printf 'qmlSearch: both\nqmlFilename: markai-equipo\nqmlLabel:\n    notes: "Tu equipo"\n' > /etc/calamares/modules/notesqml@equipo.conf
-  printf 'qmlSearch: both\nqmlFilename: markai-uso\nqmlLabel:\n    notes: "Para qué"\n' > /etc/calamares/modules/notesqml@uso.conf
-  printf 'qmlSearch: both\nqmlFilename: markai-antes\nqmlLabel:\n    notes: "Tus archivos"\n' > /etc/calamares/modules/notesqml@antes.conf
+  printf 'qmlSearch: both\nqmlFilename: markai-equipo\nqmlLabel:\n    notes: "Tu equipo"\n    notes[en]: "Your computer"\n    notes[it]: "Il tuo computer"\n' > /etc/calamares/modules/notesqml@equipo.conf
+  printf 'qmlSearch: both\nqmlFilename: markai-uso\nqmlLabel:\n    notes: "Para qué"\n    notes[en]: "What for"\n    notes[it]: "A cosa ti serve"\n' > /etc/calamares/modules/notesqml@uso.conf
+  printf 'qmlSearch: both\nqmlFilename: markai-antes\nqmlLabel:\n    notes: "Tus archivos"\n    notes[en]: "Your files"\n    notes[it]: "I tuoi file"\n' > /etc/calamares/modules/notesqml@antes.conf
   # v3: «Internet» (Calamares 3.3 no trae página de wifi: la nuestra la conecta con NetworkManager y el paso
   # networkcfg la copia al sistema instalado) y «Tu IA» (la nube gratis con tu cuenta, tu llave o más tarde)
-  printf 'qmlSearch: both\nqmlFilename: markai-red\nqmlLabel:\n    notes: "Internet"\n' > /etc/calamares/modules/notesqml@red.conf
-  printf 'qmlSearch: both\nqmlFilename: markai-ia\nqmlLabel:\n    notes: "Tu IA"\n' > /etc/calamares/modules/notesqml@ia.conf
+  printf 'qmlSearch: both\nqmlFilename: markai-red\nqmlLabel:\n    notes: "Internet"\n    notes[it]: "Internet"\n' > /etc/calamares/modules/notesqml@red.conf
+  printf 'qmlSearch: both\nqmlFilename: markai-ia\nqmlLabel:\n    notes: "Tu IA"\n    notes[en]: "Your AI"\n    notes[it]: "La tua IA"\n' > /etc/calamares/modules/notesqml@ia.conf
   printf 'restartNowMode: user-checked\nrestartNowCommand: "systemctl -i reboot"\nnotifyOnFinished: false\nqmlSearch: both\n' \
     > /etc/calamares/modules/finishedq.conf
   # Secure Boot por la ruta de reserva (beta 26/11: el sistema instalado decía «Access Denied»): Calamares copiaba GRUB

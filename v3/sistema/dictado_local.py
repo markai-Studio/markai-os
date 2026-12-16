@@ -85,6 +85,12 @@ BAJADO = pathlib.Path("/var/lib/markai-dictado")
 CARPETAS = [DE_LA_ISO]
 
 
+def idioma_dictado():
+    """El idioma en que se escucha y se escribe: el del sistema (MARKAI_IDIOMA o LANG), de los que sabe Canary
+    (español, inglés, alemán, francés); si no, español."""
+    codigo = (os.environ.get("MARKAI_IDIOMA") or os.environ.get("LANG") or "es")[:2].lower()
+    return codigo if codigo in ("es", "en", "de", "fr") else "es"
+
 def ruta_socket():
     base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/markai-{os.getuid()}"
     return pathlib.Path(base) / "markai" / "dictado-local.sock"
@@ -118,8 +124,15 @@ def hay_modelo():
 
 
 def listo():
-    """¿Se puede dictar en el equipo? El modelo está y el socket de la sesión escucha."""
-    return hay_modelo() and ruta_socket().exists()
+    """¿Se puede dictar en el equipo? El modelo está, el socket de la sesión escucha y entiende el idioma del sistema
+    (JC 15/12: Canary no sabe italiano y lo pasaría al español; en italiano se dicta por la nube)."""
+    return entiende_el_idioma() and hay_modelo() and ruta_socket().exists()
+
+
+def entiende_el_idioma():
+    codigo = (os.environ.get("MARKAI_IDIOMA") or os.environ.get("LANG") or "es")[:2].lower()
+    # un idioma de verdad que Canary no sabe (italiano…): no; C/POSIX o nada: el de siempre (español)
+    return codigo in ("es", "en", "de", "fr") or not (len(codigo) == 2 and codigo.isalpha()) or codigo == "po"
 
 
 # ------------------------------------------------------------------ sherpa-onnx por dentro (C API 1.13.8, con ctypes)
@@ -203,7 +216,8 @@ class Canary:
         c = _Config()
         c.feat_config.sample_rate, c.feat_config.feature_dim = TASA, 80
         c.model_config.canary.encoder, c.model_config.canary.decoder, c.model_config.tokens = self._textos
-        c.model_config.canary.src_lang = c.model_config.canary.tgt_lang = b"es"
+        # JC 15/12: en el idioma del sistema. Canary también traduce: con «es» fijo, «hello» salía «hola»
+        c.model_config.canary.src_lang = c.model_config.canary.tgt_lang = idioma_dictado().encode()
         c.model_config.canary.use_pnc = 1           # con tildes, mayúsculas y puntos
         c.model_config.num_threads = max(1, int(hilos))
         c.model_config.provider = b"cpu"

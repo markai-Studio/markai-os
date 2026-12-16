@@ -333,7 +333,7 @@ class LaPapelera(unittest.TestCase):
 
     def test_vaciar_pasa_por_el_boton(self):
         qml = (V3 / "dock" / "qml" / "Dock.qml").read_text()
-        self.assertIn('op.push({ t: "Vaciar la papelera…", a: "vaciar" })', qml)
+        self.assertIn('op.push({ t: T.t("Vaciar la papelera…"), a: "vaciar" })', qml)
         self.assertIn('if (puedeVaciar && puente.papeleraLlena === true)', qml)   # solo con algo dentro
         self.assertIn('if (a === "vaciar") puente.enviar({ tipo: "papelera.vaciar" })', qml)
         cpp = (V3 / "dock" / "main.cpp").read_text()

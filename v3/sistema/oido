@@ -323,9 +323,20 @@ def _multipart(campos, archivo, nombre_archivo, tipo):
     return b"".join(partes), f"multipart/form-data; boundary={limite}"
 
 
+# JC 15/12: el dictado por la nube en el idioma del sistema (con «es» fijo, en inglés «hello» salía «hola»)
+IDIOMA_DICTADO = (os.environ.get("MARKAI_IDIOMA") or os.environ.get("LANG") or "es")[:2].lower()
+IDIOMA_DICTADO = IDIOMA_DICTADO if IDIOMA_DICTADO in ("es", "en", "it") else "es"
+_PIDE_GEMINI = {
+    "es": "Transcribe exactamente lo que se dice, en español, sin añadir nada. Si no se dice nada, responde vacío.",
+    "en": "Transcribe exactly what is said, in English, without adding anything. If nothing is said, reply empty.",
+    "it": "Trascrivi esattamente ciò che viene detto, in italiano, senza aggiungere nulla. Se non si dice nulla, "
+          "rispondi vuoto.",
+}
+
+
 def con_groq(wav, llave, pista=PISTA):
     for i, modelo in enumerate(MODELOS_GROQ):
-        campos = {"model": modelo, "language": "es", "response_format": "json", "temperature": "0"}
+        campos = {"model": modelo, "language": IDIOMA_DICTADO, "response_format": "json", "temperature": "0"}
         if pista:
             campos["prompt"] = pista
         cuerpo, tipo = _multipart(campos, wav, "voz.wav", "audio/wav")
@@ -345,8 +356,7 @@ def con_groq(wav, llave, pista=PISTA):
 
 def con_gemini(wav, llave, pista=None):
     cuerpo = {"model": "gemini-3.5-flash-lite", "messages": [{"role": "user", "content": [
-        {"type": "text", "text": "Transcribe exactamente lo que se dice, en español, sin añadir nada. Si no se dice "
-                                 "nada, responde vacío."},
+        {"type": "text", "text": _PIDE_GEMINI[IDIOMA_DICTADO]},
         {"type": "input_audio", "input_audio": {"data": base64.b64encode(wav).decode(), "format": "wav"}}]}]}
     pedido = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                                     data=json.dumps(cuerpo).encode(),
@@ -395,7 +405,10 @@ def elegir(llaves, local, red, consentido=None):
     return (["equipo"] if local else []) + ([n for n, _ in dictados(llaves, consentido)] if red else [])
 
 
-ALUCINACIONES = ("subtítulos realizados por", "gracias por ver", "suscríbete", "amara.org")
+ALUCINACIONES = ("subtítulos realizados por", "gracias por ver", "suscríbete", "amara.org",
+                 # las de Whisper en inglés e italiano (JC 15/12)
+                 "thanks for watching", "thank you for watching", "like and subscribe", "sottotitoli creati da",
+                 "sottotitoli a cura di", "grazie per la visione", "iscriviti al canale")
 # «Markai» bien escrito (25/11): el dictado del equipo no lleva pista y lo oye «Marca y», «Marcai», «Mark ai»… (medido
 # en el Mac con las frases del banco: «Marca y cuánta batería le queda…»). Las formas que solo pueden ser el nombre se
 # arreglan en cualquier sitio; «Marca y / Marca i» solo al principio (en medio es «la marca y el precio").

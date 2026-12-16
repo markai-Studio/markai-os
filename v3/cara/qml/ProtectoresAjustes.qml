@@ -10,6 +10,7 @@
 // Colores: los de Tema.qml (claro u oscuro en vivo). Las miniaturas son arte (negro de los protectores), no tema.
 import QtQuick
 import QtQuick.Window
+import "Textos.js" as T
 
 Window {
     id: w
@@ -20,7 +21,7 @@ Window {
     Tema { id: tema }
     function px(n) { return Math.max(13, Math.round(n)) }
 
-    title: "Protector de pantalla"
+    title: T.t("Protector de pantalla")
     width: 760
     height: 430
     minimumWidth: 640
@@ -49,7 +50,7 @@ Window {
             anchors { fill: parent; margins: 24 }
             spacing: 6
             Text {
-                text: "Protector de pantalla"
+                text: T.t("Protector de pantalla")
                 color: tema.fuerte
                 font.pixelSize: w.px(22)
                 font.weight: Font.DemiBold
@@ -58,7 +59,7 @@ Window {
             }
             Text {
                 width: parent.width
-                text: "Elige el que sale cuando no tocas nada. Una tecla o el ratón lo quitan."
+                text: T.t("Elige el que sale cuando no tocas nada. Una tecla o el ratón lo quitan.")
                 color: tema.secundario
                 font.pixelSize: w.px(14)
                 wrapMode: Text.WordWrap
@@ -164,14 +165,14 @@ Window {
                 border.color: tema.acento
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
-                Accessible.name: "Probar el protector elegido a pantalla completa"
+                Accessible.name: T.t("Probar el protector elegido a pantalla completa")
                 Accessible.onPressAction: probar.lanzar()
                 function lanzar() { puente.enviar({ tipo: "protector.prueba" }) }
                 Keys.onReturnPressed: lanzar()
                 Keys.onSpacePressed: lanzar()
                 Text {
                     anchors.centerIn: parent
-                    text: "Probar"
+                    text: T.t("Probar")
                     color: tema.sobreLleno
                     font.pixelSize: w.px(15)
                     font.weight: Font.DemiBold

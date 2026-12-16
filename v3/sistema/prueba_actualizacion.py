@@ -571,7 +571,7 @@ class ElArchivoLleva(unittest.TestCase):
         self.assertIn("usr/share/plasma/desktoptheme/markai", rutas_sistema().split())
         self.assertIn("rm -f /home/*/.cache/plasma_theme_markai*", plantilla)
         # los protectores van sueltos junto a Cara.qml (Protector<Nombre>.qml): el comodín *.qml los lleva todos
-        self.assertIn('cp "$T"/v3/cara/qml/*.qml "$C/cara/"', HACER.read_text())
+        self.assertIn('cp "$T"/v3/cara/qml/*.qml "$T"/v3/cara/qml/*.js "$C/cara/"', HACER.read_text())
         self.assertIn('install -m 644 "$C"/cara/*.qml "$V3/cara/qml/"', PLANTILLA.read_text())
         self.assertIn('install -m 644 "$C"/cara/protectores/* "$V3/cara/qml/protectores/"', PLANTILLA.read_text())
         # los vídeos de los protectores necesitan QtMultimedia en QML (JC 22/11): va en la lista y en la actualización
@@ -968,7 +968,7 @@ class FotoAntesDeActualizar(unittest.TestCase):
         # JC 30/11: clic derecho en una imagen -> «Poner como fondo de escritorio»
         fondo = (RAIZ / "v3" / "sistema" / "markai-fondo.desktop").read_text()
         for clave in ("Type=Service", "MimeType=image/jpeg;image/png;image/webp;image/avif;image/jxl;image/svg+xml;image/bmp;",
-                      "Name=Poner como fondo de escritorio", "Icon=preferences-desktop-wallpaper",
+                      "Name=Set as desktop background", "Name[es]=Poner como fondo de escritorio", "Icon=preferences-desktop-wallpaper",
                       "Exec=plasma-apply-wallpaperimage %f"):
             self.assertIn(clave, fondo)
         self.assertIn('install -D -m 755 "$C/sistema/markai-fondo.desktop" /usr/share/kio/servicemenus/markai-fondo.desktop || return 1',

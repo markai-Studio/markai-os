@@ -5,6 +5,7 @@
 // desde el inicio y no «se va hacia arriba»; si hay más abajo, sale el botón «↓ Al final».
 // Gasto: nada se recalcula al teclear; solo cuando cambia el alto del hilo (llega texto) o empieza un turno.
 import QtQuick
+import "Textos.js" as T
 
 Item {
     id: c
@@ -53,7 +54,7 @@ Item {
             const it = rep.itemAt(i)
             if (!it || it.privado || it.clase === "pasos") continue
             const s = it.textoEntero().trim()
-            if (s.length) partes.push((it.esYo ? "Tú: " : "Markai: ") + s)
+            if (s.length) partes.push((it.esYo ? T.t("Tú: ") : "Markai: ") + s)
         }
         return partes.join("\n\n")
     }
@@ -137,7 +138,7 @@ Item {
         anchors { horizontalCenter: lista.horizontalCenter; bottom: lista.bottom; bottomMargin: Math.round(c.letra * 0.6) }
         color: zonaFinal.containsMouse ? tema.vidrio(0.95) : tema.vidrio(0.90)
         border.color: tema.tinta(0.2); border.width: 1
-        Text { id: textoFinal; anchors.centerIn: parent; text: "↓  Al final"; color: tema.secundario
+        Text { id: textoFinal; anchors.centerIn: parent; text: T.t("↓  Al final"); color: tema.secundario
                font.family: "Schibsted Grotesk"; font.pixelSize: Math.max(13, c.letra - 2) }
         MouseArea { id: zonaFinal; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: c.alFinal() }

@@ -7,6 +7,7 @@
    gasta y la guarda aparte (nunca en el registro); al entrar por primera vez pasa al llavero de la persona. */
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
+import "Textos.js" as T
 
 Rectangle {
     id: pagina
@@ -143,19 +144,19 @@ Rectangle {
             spacing: 14
 
             Text {
-                text: "Tu IA"
+                text: T.t("Tu IA")
                 color: "#000000"; font.family: "Schibsted Grotesk"; font.pixelSize: 40; font.weight: Font.Bold; font.letterSpacing: -0.8
             }
-            Texto { text: "Lo básico lo hago en este computador, también sin internet." }
-            Texto { text: "Con tu cuenta gratis de una IA en la nube contesto mucho más rápido y entiendo más." }
-            Texto { text: "Tu llave se guarda en tu llavero y nunca veo tus contraseñas. Lo que pidas a la IA en la nube pasa por ese servicio." }
+            Texto { text: T.t("Lo básico lo hago en este computador, también sin internet.") }
+            Texto { text: T.t("Con tu cuenta gratis de una IA en la nube contesto mucho más rápido y entiendo más.") }
+            Texto { text: T.t("Tu llave se guarda en tu llavero y nunca veo tus contraseñas. Lo que pidas a la IA en la nube pasa por ese servicio.") }
 
             RowLayout {
                 Layout.fillWidth: true; Layout.topMargin: 6
                 spacing: 12
-                Opcion { id_: "gratis"; titulo: "Gratis con mi cuenta"; texto: "Te guío para sacar tu llave gratis en dos minutos. Recomendado." }
-                Opcion { id_: "propia"; titulo: "Tengo mi propia llave"; texto: "Claude, OpenAI u otra. Pones tú un tope de gasto al mes." }
-                Opcion { id_: "luego"; titulo: "Más tarde"; texto: "Funciono en este computador. Me lo pides cuando quieras." }
+                Opcion { id_: "gratis"; titulo: T.t("Gratis con mi cuenta"); texto: T.t("Te guío para sacar tu llave gratis en dos minutos. Recomendado.") }
+                Opcion { id_: "propia"; titulo: T.t("Tengo mi propia llave"); texto: T.t("Claude, OpenAI u otra. Pones tú un tope de gasto al mes.") }
+                Opcion { id_: "luego"; titulo: T.t("Más tarde"); texto: T.t("Funciono en este computador. Me lo pides cuando quieras.") }
             }
 
             // ---- Gratis con mi cuenta ----
@@ -170,17 +171,17 @@ Rectangle {
                 }
                 Texto {
                     text: pagina.gratis === "groq"
-                          ? "Groq no guarda lo que le dices. Entras con tu cuenta de Google o tu correo."
-                          : "Ojo: con Gemini gratis, Google usa lo que le dices para mejorar sus productos y puede leerlo una persona. Por eso lo tuyo (correo, archivos) no se lo mando."
+                          ? T.t("Groq no guarda lo que le dices. Entras con tu cuenta de Google o tu correo.")
+                          : T.t("Ojo: con Gemini gratis, Google usa lo que le dices para mejorar sus productos y puede leerlo una persona. Por eso lo tuyo (correo, archivos) no se lo mando.")
                     color: pagina.gratis === "gemini" ? "#8A4B00" : "#333333"
                 }
-                Texto { text: "1. Abre la página y entra con tu cuenta.   2. Pulsa «Crear llave» y cópiala.   3. Vuelve aquí y pulsa «Pegar»." }
+                Texto { text: T.t("1. Abre la página y entra con tu cuenta.   2. Pulsa «Crear llave» y cópiala.   3. Vuelve aquí y pulsa «Pegar».") }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 10
-                    Boton { texto: "Abrir la página"; claro: true; onPulsado: pagina.abrir(pagina.gratis) }
-                    Campo { id: llaveGratis; pista: "Tu llave"; secreto: true }
-                    Boton { texto: "Pegar"; claro: true; onPulsado: pagina.pegar(llaveGratis.campo) }
-                    Boton { texto: "Comprobar"; onPulsado: pagina.comprobar(llaveGratis.campo.text) }
+                    Boton { texto: T.t("Abrir la página"); claro: true; onPulsado: pagina.abrir(pagina.gratis) }
+                    Campo { id: llaveGratis; pista: T.t("Tu llave"); secreto: true }
+                    Boton { texto: T.t("Pegar"); claro: true; onPulsado: pagina.pegar(llaveGratis.campo) }
+                    Boton { texto: T.t("Comprobar"); onPulsado: pagina.comprobar(llaveGratis.campo.text) }
                 }
             }
 
@@ -193,25 +194,25 @@ Rectangle {
                     spacing: 10
                     Chip { texto: "Claude"; marcado: pagina.propia === "claude"; onPulsado: { pagina.propia = "claude"; pagina.estado = "" } }
                     Chip { texto: "OpenAI"; marcado: pagina.propia === "openai"; onPulsado: { pagina.propia = "openai"; pagina.estado = "" } }
-                    Chip { texto: "Otra"; marcado: pagina.propia === "otro"; onPulsado: { pagina.propia = "otro"; pagina.estado = "" } }
+                    Chip { texto: T.t("Otra"); marcado: pagina.propia === "otro"; onPulsado: { pagina.propia = "otro"; pagina.estado = "" } }
                     Text {
                         visible: pagina.propia !== "otro"
-                        text: "Abrir su página"; color: "#000000"; font.family: "Schibsted Grotesk"; font.pixelSize: 15; font.underline: true
+                        text: T.t("Abrir su página"); color: "#000000"; font.family: "Schibsted Grotesk"; font.pixelSize: 15; font.underline: true
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pagina.abrir(pagina.propia) }
                     }
                 }
-                Campo { id: urlCaja; visible: pagina.propia === "otro"; pista: "Dirección (https://…/v1), compatible con OpenAI" }
+                Campo { id: urlCaja; visible: pagina.propia === "otro"; pista: T.t("Dirección (https://…/v1), compatible con OpenAI") }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 10
-                    Campo { id: llavePropia; pista: "Tu llave"; secreto: true }
-                    Boton { texto: "Pegar"; claro: true; onPulsado: pagina.pegar(llavePropia.campo) }
+                    Campo { id: llavePropia; pista: T.t("Tu llave"); secreto: true }
+                    Boton { texto: T.t("Pegar"); claro: true; onPulsado: pagina.pegar(llavePropia.campo) }
                 }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 10
-                    Texto { text: "Tope de gasto al mes (dólares). Al llegar, paro y te aviso:"; Layout.fillWidth: false }
+                    Texto { text: T.t("Tope de gasto al mes (dólares). Al llegar, paro y te aviso:"); Layout.fillWidth: false }
                     Campo { id: topeCaja; Layout.fillWidth: false; implicitWidth: 110; pista: "5" }
                     Item { Layout.fillWidth: true }
-                    Boton { texto: "Comprobar"; onPulsado: pagina.comprobar(llavePropia.campo.text) }
+                    Boton { texto: T.t("Comprobar"); onPulsado: pagina.comprobar(llavePropia.campo.text) }
                 }
             }
             // Atajos con nombre para comprobar(): la dirección y el tope de la llave propia
@@ -223,17 +224,17 @@ Rectangle {
                 Layout.fillWidth: true; wrapMode: Text.Wrap
                 font.family: "Schibsted Grotesk"; font.pixelSize: 16; font.weight: Font.Medium
                 color: pagina.estado === "bien" ? "#1B6E2E" : pagina.estado === "comprobando" ? "#333333" : "#B00020"
-                text: pagina.estado === "comprobando" ? "Comprobando la llave…"
-                    : pagina.estado === "bien" ? "✓ La llave funciona. La guardo en tu llavero la primera vez que entres."
-                    : pagina.estado === "mal" ? "Esa llave no funciona. Cópiala otra vez entera y vuelve a probar."
-                    : pagina.estado === "sin_red" ? "Sin internet no puedo comprobarla. La guardo igualmente y la pruebo al arrancar."
-                    : "Sin internet no puedo preparar esta llave. Después me la das y la pongo yo."
+                text: pagina.estado === "comprobando" ? T.t("Comprobando la llave…")
+                    : pagina.estado === "bien" ? T.t("✓ La llave funciona. La guardo en tu llavero la primera vez que entres.")
+                    : pagina.estado === "mal" ? T.t("Esa llave no funciona. Cópiala otra vez entera y vuelve a probar.")
+                    : pagina.estado === "sin_red" ? T.t("Sin internet no puedo comprobarla. La guardo igualmente y la pruebo al arrancar.")
+                    : T.t("Sin internet no puedo preparar esta llave. Después me la das y la pongo yo.")
             }
 
             // ---- El correo (opcional): para enlazar después tu correo y tu calendario ----
             Rectangle { Layout.fillWidth: true; Layout.topMargin: 10; implicitHeight: 1; color: "#E5E5E5" }
-            Texto { text: "Tu correo (si quieres). Más adelante te ayudo a enlazar tu correo y tu calendario; entrarás tú en su página." }
-            Campo { id: correoCaja; pista: "nombre@ejemplo.example"; Layout.maximumWidth: 460 }
+            Texto { text: T.t("Tu correo (si quieres). Más adelante te ayudo a enlazar tu correo y tu calendario; entrarás tú en su página.") }
+            Campo { id: correoCaja; pista: T.t("nombre@ejemplo.com"); Layout.maximumWidth: 460 }
             QtObject { id: correoCampo; property string text: correoCaja.campo.text }
         }
     }

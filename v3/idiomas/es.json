@@ -916,5 +916,14 @@
     "no_es_de_markai": "Esa fuente de programas no la añadió Markai, así que no la quito.",
     "aviso_quita_repositorio": "Quita una fuente de programas que añadió Markai (y su prioridad).",
     "explica_quitar_repositorio": "Quita una fuente de programas que añadió Markai."
-  }
+  },
+  "saludo_escribeme": "Escríbeme pulsando la esfera del dock o la tecla de Windows.",
+  "saludo_dictar": "Si conectas tu IA gratis, también podrás dictarme con el micrófono.",
+  "aviso_resumen_titulo": "Tu resumen",
+  "aviso_recordatorio_titulo": "Recordatorio",
+  "aviso_recordatorio_texto": "Tienes un recordatorio.",
+  "aviso_actualizaciones_titulo": "Actualizaciones",
+  "aviso_copias_titulo": "Copia de seguridad",
+  "resumen_sin_correo": "No pude mirar tu correo.",
+  "abrir_agente_arrancando": "El agente aún está arrancando o no tienes acceso. Prueba en unos segundos o reinicia la sesión."
 }

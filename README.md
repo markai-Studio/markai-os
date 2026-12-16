@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/captura-bienvenida.jpg" alt="Markai OS: «Hola, soy Markai», la bienvenida del agente en el escritorio" width="800">
+  <img src="docs/demo.gif" alt="Markai OS demo: you talk to your PC and it does it" width="320">
 </p>
 
 <h1 align="center">
@@ -10,106 +10,90 @@
 </h1>
 
 <p align="center">
-  <b>Le hablas a tu PC y te hace caso.</b><br>
-  Sistema operativo agéntico, libre y gratis, basado en Kubuntu: un agente que te habla, te escucha y hace las cosas por ti.
+  <b>Talk to your PC. It does what you ask.</b><br>
+  A free, open-source Linux distro based on Kubuntu, with a voice agent at its core. Its safety brakes live in code, not in the AI.
+</p>
+
+<p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/status-beta-orange" alt="Beta">
+  <img src="https://img.shields.io/badge/based%20on-Kubuntu-0079C1" alt="Based on Kubuntu">
+  <a href="https://distrowatch.com/"><img src="https://img.shields.io/badge/DistroWatch-waiting%20list-6a5acd" alt="DistroWatch waiting list"></a>
+  <a href="https://github.com/markai-Studio/markai-os/stargazers"><img src="https://img.shields.io/github/stars/markai-Studio/markai-os?style=social" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
-  <i>An open-source Linux OS you talk to. A local AI agent that asks before it acts. (Beta in Spanish; English coming soon.)</i>
-</p>
-
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0-blue" alt="Licencia GPL-3.0"></a>
-  <img src="https://img.shields.io/badge/versi%C3%B3n-beta-orange" alt="Beta">
-  <img src="https://img.shields.io/badge/basado%20en-Kubuntu-0079C1" alt="Basado en Kubuntu">
-  <a href="https://github.com/markai-Studio/markai-os/stargazers"><img src="https://img.shields.io/github/stars/markai-Studio/markai-os?style=social" alt="Estrellas en GitHub"></a>
-</p>
-
-<p align="center">
-  <a href="https://markaistudio.com/markai-os"><b>⬇ Descargar Markai OS</b></a> ·
-  Beta · solo en español · GPL-3.0
+  <a href="https://markaistudio.com/en/markai-os"><b>⬇ Download Markai OS</b></a> ·
+  Beta · English, Spanish and Italian · GPL-3.0
 </p>
 
 ---
 
-## Por qué
+## Why
 
-Un agente de IA que puede tocar tu equipo también puede equivocarse o dejarse engañar por lo que lee. Por eso en Markai OS los frenos van en el sistema, no en la IA: nada delicado sin tu «sí».
+An AI agent that can touch your computer can also get things wrong, or be tricked by something it reads. So in Markai OS the brakes are part of the system, not a polite request to the model: nothing delicate happens without your "yes".
 
-## Qué hace
+## What it does
 
-- **Te habla y te entiende.** Le hablas y te responde en voz alta. También sin internet.
-- **Varias cosas con una frase.** «Pon una alarma a las 7 y anota pan en la lista»: lo hace todo de una vez.
-- **Aprende tus rutinas.** «Dame un resumen cada mañana a las 7» o «modo trabajo», y lo hace solo.
-- **Lo importante te pide tu «sí».** Esos frenos están escritos en el código del sistema, no en la IA, así que ella no se los puede saltar.
+- **Talks and listens.** You speak, it answers out loud. Offline too.
+- **Several things in one sentence.** "Set an alarm for 7 and add bread to the list" — done in one go.
+- **Learns your routines.** "Give me a summary every morning at 7" or "work mode", and it runs on its own.
+- **Asks before anything important.** "Install VLC" → "Should I do it?" → you say yes.
 
-## Con o sin internet
+## Security by design
 
-Lo básico lo hace en tu propio ordenador y, así, lo que le pides no sale de tu PC.
-Con internet va mejor: al instalar conectas tu cuenta **gratis** de **Groq** o **Gemini** y contesta mucho más rápido
-y entiende más (lo que le pidas a esa IA pasa por su servicio). Además te avisa cuando hay una actualización.
+The AI only proposes. Every action goes through `decidir()` in [`agente/frenos.py`](agente/frenos.py) before anything is touched. Three levels, enforced in code:
+- **Free:** everyday and reversible actions (deleted files go to the trash first).
+- **Needs your "yes":** critical actions, like installing a program.
+- **Never:** deleting your whole folder, opening a terminal, touching key or password files, leaving your work folder. Not even with your "yes".
 
-## Descargar
+Anything it reads from outside (a web page, an email) is never treated as an order. Read the code — it's short.
 
-**https://markaistudio.com/markai-os** → «Descargar Markai OS».
+## Online or offline
 
-La ISO pesa **4,8 GB** (no cabe en GitHub). En esa página está también la suma SHA256 para comprobarla.
+The basics run on your own computer, so what you ask stays on your PC. Online it's better: during setup you can connect a **free** Groq or Gemini account and it answers much faster (what you ask that AI goes through their service). It also tells you when there's an update.
 
-⭐ Si te gusta, dale una estrella aquí arriba: es lo que hace que otros lo encuentren.
+## Download
 
-## Requisitos
+**https://markaistudio.com/en/markai-os** → "Download Markai OS". The ISO is **4.8 GB** (too big for GitHub Releases); the SHA256 checksum is on that page.
 
-- Un PC de 64 bits (Intel o AMD) con **UEFI**. En equipos con BIOS antigua no arranca.
-- Una memoria **USB de 8 GB** o más.
+## Requirements
 
-Lo probamos en un portátil de más de 12 años con UEFI; en un equipo más nuevo va más rápido.
+- A 64-bit PC (Intel or AMD) with **UEFI**. Legacy BIOS machines won't boot it.
+- A **USB stick of 8 GB** or more.
 
-## Instalar
+We test it on a laptop that's more than 12 years old (with UEFI); newer hardware is faster.
 
-1. **Descarga** la ISO desde la web.
-2. **Grábala en la USB** con [balenaEtcher](https://etcher.balena.io/) (Windows, Mac, Linux) o [Rufus](https://rufus.ie/) (Windows).
-   Se borra lo que haya en la USB.
-3. **Arranca desde la USB**: con la USB puesta, enciende el PC y pulsa la tecla del menú de arranque
-   (suele ser F12, F11 o Esc). Elige la USB y sigue los pasos en pantalla.
+## Install
 
-Puedes probarlo desde la USB antes de instalar, e instalarlo junto a Windows.
+1. **Download** the ISO.
+2. **Write it to the USB stick** with [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/). Everything on the stick is erased.
+3. **Boot from the USB**: plug it in, power on and press the boot-menu key (usually F12, F11 or Esc). Pick the USB and follow the steps.
 
-**Si lo instalas junto a Windows:** antes, en Windows, desactiva «Inicio rápido» y el cifrado del dispositivo (BitLocker). Para arrancar la USB, pulsa Esc al encender y elige la entrada que empieza por «UEFI:».
+You can try it live before installing, and install it next to Windows (first disable Fast Startup and BitLocker in Windows; pick the "UEFI:" entry when booting).
 
-## El código
+## The code
 
-| Carpeta | Qué hay |
+| Folder | What's inside |
 |---|---|
-| [`v3/`](v3) | El agente: motor, brazo (las acciones), barra, dock, voz y oído |
-| [`sistema/`](sistema) | Lo que convierte Kubuntu en Markai OS: tema, instalador, ISO y actualizaciones firmadas |
-| [`agente/`](agente) | Los frenos y las pruebas de la primera versión del agente |
+| [`v3/`](v3) | The agent: engine, arm (actions), bar, dock, voice and hearing |
+| [`sistema/`](sistema) | What turns Kubuntu into Markai OS: theme, installer, ISO and signed updates |
+| [`agente/`](agente) | The brakes and the tests of the first agent version |
 
-## Fallos, ideas y contribuir
+## Bugs, ideas and contributing
 
-- ¿Un fallo o una idea? Abre un *issue* aquí o escríbenos a **info@markaistudio.com**.
-- Las contribuciones (*pull requests*) son bienvenidas. Es una beta: sin garantía.
+- Found a bug or have an idea? Open an issue, or write to **info@markaistudio.com**.
+- Pull requests are welcome — translations and testing on different hardware help a lot. It's a beta: no warranty.
 
-## Licencias
+## Licenses
 
-- **Código:** GPL-3.0-or-later ([`LICENSE`](LICENSE)).
-- **Arte** (fondos, tema, iconos, voz grabada…): CC BY-SA 4.0 ([`LICENSE-ARTE`](LICENSE-ARTE)).
-- **Lo de otros** (modelos, letras, programas de terceros): cada uno con su licencia ([`CREDITOS.md`](CREDITOS.md)).
-- El nombre «Markai», «Markai OS» y el logo son la marca de Markai Studio ([`MARCA.md`](MARCA.md)).
+- **Code:** GPL-3.0-or-later ([`LICENSE`](LICENSE)).
+- **Artwork** (wallpapers, theme, icons, recorded voice…): CC BY-SA 4.0 ([`LICENSE-ARTE`](LICENSE-ARTE)).
+- **Third-party** (models, fonts, programs): each under its own license ([`CREDITOS.md`](CREDITOS.md)).
+- "Markai", "Markai OS" and the logo are trademarks of Markai Studio ([`MARCA.md`](MARCA.md)).
 
-**Si te gusta, dale una ⭐.** Nos ayuda a que más gente lo encuentre.
-
----
-
-### In English
-
-**Markai OS** is a free, open-source *agentic operating system* based on Kubuntu: you talk to your PC and an agent
-talks back, listens and does things for you. It works offline (local AI) and better online with a free Groq or
-Gemini account. Important actions always ask for your "yes", enforced in code, not by the AI.
-**Beta, Spanish only for now.** Download the 4.8 GB ISO at **https://markaistudio.com/markai-os** (64-bit PC with
-UEFI, 8 GB USB stick). Code: GPL-3.0-or-later; artwork: CC BY-SA 4.0. If you like it, leave a ⭐.
+<p align="center"><b>⭐ If you like it, star the repo — it's how others find it.</b></p>
 
 <p align="center">Markai Studio · <a href="https://markaistudio.com">markaistudio.com</a></p>
-
----
-
-<p align="center"><b>⭐ Si te gusta, dale una estrella: es lo que hace que otros lo encuentren.</b></p>

@@ -153,12 +153,12 @@ class CorreoEnElAgente(Base):
         self.assertIn("jefe@gmail.com", p["texto"])
 
     async def test_pedido_nuevo_cambia_el_borrador_que_esperaba(self):
-        self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "ana@ejemplo.example", "asunto": "Lunes",
+        self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "ana@ejemplo.co", "asunto": "Lunes",
                                                    "texto": "Sí, a las 9."}), "ok"]
-        await self.cara.pedir("Escríbele a ana@ejemplo.example que sí, a las 9")
+        await self.cara.pedir("Escríbele a ana@ejemplo.co que sí, a las 9")
         vieja = await self.pregunta()
         # lo escribe de nuevo, entero; la IA repite la dirección vieja: manda lo que escribió la persona
-        self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "ana@ejemplo.example", "asunto": "",
+        self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "ana@ejemplo.co", "asunto": "",
                                                    "texto": "Estimado: le informo que no podré asistir mañana."}), "ok"]
         await self.cara.pedir("envíalo a ramonkar123@icloud.com y dile de forma formal que no puedo asistir el día de "
                               "mañana")
@@ -175,12 +175,12 @@ class CorreoEnElAgente(Base):
         self.assertEqual([m["To"] for m in SmtpFalso.enviados], ["ramonkar123@icloud.com"])
 
     async def test_contacto_suyo_sigue_valiendo(self):
-        perfil.contacto("Pedro", "pedro@acme.example")
+        perfil.contacto("Pedro", "pedro@acme.co")
         self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "Pedro", "asunto": "Hola",
                                                    "texto": "Hola Pedro"}), "ok"]
         await self.cara.pedir("mándale un correo a Pedro que diga hola")
         p = await self.pregunta()
-        self.assertIn("pedro@acme.example", p["texto"])
+        self.assertIn("pedro@acme.co", p["texto"])
         limpiar_ficha()
 
 

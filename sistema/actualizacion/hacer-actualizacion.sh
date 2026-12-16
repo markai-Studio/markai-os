@@ -68,7 +68,7 @@ for cual in cara dock; do
   [[ -n $SUMA ]] || { echo "$F no trae el sha256 de «${cual}»" >&2; exit 1; }
   [[ $(sha256sum "$B" | cut -d' ' -f1) == "$SUMA" ]] || { echo "$B no tiene el sha256 que dice $F" >&2; exit 1; }
 done
-git -C "$R" archive HEAD v3/nucleo 'v3/voz/*.py' 'v3/voz/*.txt' v3/idiomas v3/CONTRATO.md v3/sistema v3/brazo v3/cara/qml v3/dock/qml/Dock.qml v3/dock/markai-papelera.desktop agente/equipo.py \
+git -C "$R" archive HEAD v3/nucleo 'v3/voz/*.py' 'v3/voz/*.txt' v3/idiomas v3/CONTRATO.md v3/sistema v3/brazo v3/cara/qml v3/dock/qml/Dock.qml v3/dock/qml/Textos.js v3/dock/markai-papelera.desktop agente/equipo.py \
   sistema/debian/tema/lnf/org.markai.os/contents/splash sistema/debian/tema/grub/markai-arranque.cfg sistema/debian/tema/plasma \
   sistema/debian/tema/kvantum sistema/debian/tema/konsole sistema/debian/tema/colores/Markai.colors sistema/debian/tema/lnf/org.markai.os/contents/defaults \
   sistema/debian/tema/colores/MarkaiClaro.colors sistema/debian/tema/lnf/org.markai.os.claro \
@@ -165,7 +165,7 @@ cp "$T"/v3/sistema/modelos/{LICENCIA-canary.txt,LICENCIA-sherpa-onnx.txt} "$C/mo
 # solo en equipos modernos; una vez y con su huella (voz_local.py).
 cp "$T/v3/sistema/voz_local.py" "$C/sistema/"
 cp "$T"/v3/sistema/markai-voz-local.{socket,service} "$C/usuario/"
-cp "$T"/v3/sistema/modelos/{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt} "$C/modelos/"
+cp "$T"/v3/sistema/modelos/{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-piper-en_US-kristin.txt,LICENCIA-piper-it_IT-serena.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt} "$C/modelos/"
 # Quitar fondos sin internet (JC 19/11): el modelo u2netp (Apache-2.0, 4,4 MB), con su huella fija
 cp "$T"/v3/sistema/modelos/{u2netp.onnx,LICENCIA-u2netp.txt} "$C/modelos/"
 [[ $(sha256sum "$C/modelos/u2netp.onnx" | cut -d' ' -f1) == 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8 ]] \
@@ -175,13 +175,13 @@ cp "$(binario cara)" "$C/bin/markai-cara"
 cp "$(binario dock)" "$C/bin/markai-dock"
 # La interfaz de la barra (QML, se lee al arrancar): «Seguir en el panel» (JC 19/11),
 # las más usadas del inicio y los protectores de pantalla (Reposo*.qml, Protector*.qml; JC 20/11)
-cp "$T"/v3/cara/qml/*.qml "$C/cara/"
+cp "$T"/v3/cara/qml/*.qml "$T"/v3/cara/qml/*.js "$C/cara/"
 # los protectores de diseño (JC 22/11): sus vídeos H.264 e imágenes (~28 MB); y el .qsb de Onde si alguien lo subió
 # ya compilado (el equipo no trae qsb: sin él, Onde sale con su vídeo hasta la próxima ISO)
 mkdir -p "$C/cara/protectores" && cp "$T"/v3/cara/qml/protectores/* "$C/cara/protectores/"
 find "$T/v3/cara/qml" -maxdepth 1 -name '*.qsb' -exec cp {} "$C/cara/" \;
 # La papelera en el dock (JC 19/11): su QML (se lee al arrancar) y el lanzador que abre trash:/
-cp "$T/v3/dock/qml/Dock.qml" "$T/v3/dock/markai-papelera.desktop" "$C/dock/"
+cp "$T/v3/dock/qml/Dock.qml" "$T/v3/dock/qml/Textos.js" "$T/v3/dock/markai-papelera.desktop" "$C/dock/"
 # JC 24/11: un solo vidrio. El dock usa el de la barra (Vidrio.qml; sin él, Dock.qml no carga) y la barra de arriba es
 # el tema de Plasma «markai» (plasmarc sin el efecto contraste, colores y los fondos que dibuja generar.py)
 cp "$T/v3/cara/qml/Vidrio.qml" "$C/dock/"

@@ -273,7 +273,7 @@ class DireccionDelCorreo(unittest.TestCase):
                 self.assertEqual(correo_mod.destinatario_dictado(frase), "")
         for frase, d in (("envía un correo a ramonkar123, ramonkar con K, arroba icloud diciendo hola",
                           "ramonkar123@icloud.com"),
-                         ("Escríbele a ana@ejemplo.example que sí, a las 9", "ana@ejemplo.example"),
+                         ("Escríbele a ana@ejemplo.co que sí, a las 9", "ana@ejemplo.co"),
                          ("manda un correo para ana arroba gmail punto com", "ana@gmail.com")):
             with self.subTest(frase=frase):
                 self.assertEqual(correo_mod.destinatario_dictado(frase), d)
@@ -311,12 +311,12 @@ class TrasPedirLaDireccion(Base):
 
     async def test_otra_frase_con_direccion_no_completa_el_correo(self):
         self.esperando()
-        calls = await self.atender("busca los correos de ana@x.example")
+        calls = await self.atender("busca los correos de ana@x.com")
         self.assertNotIn(("comunicar", "redactar"), [c[:2] for c in calls])
 
     async def test_un_no_cancela(self):
         self.esperando()
-        calls = await self.atender("no, mejor busca los correos de ana@x.example")
+        calls = await self.atender("no, mejor busca los correos de ana@x.com")
         self.assertNotIn(("comunicar", "redactar"), [c[:2] for c in calls])
         self.assertIsNone(self.nucleo.correo_sin_destino)
         self.esperando()
@@ -324,9 +324,9 @@ class TrasPedirLaDireccion(Base):
         self.assertIn(nucleo_mod.frase("no_lo_hago"), [m.get("texto") for m in self.cara.recibido])
 
     async def test_la_direccion_sola_o_con_verbo_si(self):
-        for texto, d in (("ana@x.example", "ana@x.example"), ("ramonkar123, ramonkar con K, arroba icloud", "ramonkar123@icloud.com"),
+        for texto, d in (("ana@x.com", "ana@x.com"), ("ramonkar123, ramonkar con K, arroba icloud", "ramonkar123@icloud.com"),
                          ("envíalo a pedro arroba gmail punto com", "pedro@gmail.com"),
-                         ("mándalo a ana@x.example", "ana@x.example"),
+                         ("mándalo a ana@x.com", "ana@x.com"),
                          ("es ana arroba gmail punto com", "ana@gmail.com")):
             with self.subTest(texto=texto):
                 self.esperando()

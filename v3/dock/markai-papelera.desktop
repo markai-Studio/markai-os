@@ -1,7 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Papelera
-Comment=Lo que has borrado: se puede recuperar
+Name=Trash
+Name[es]=Papelera
+Name[it]=Cestino
+Comment=What you deleted: you can get it back
+Comment[es]=Lo que has borrado: se puede recuperar
+Comment[it]=Quello che hai eliminato: si può recuperare
 Exec=dolphin --new-window trash:/
 Icon=markai-papelera
 Terminal=false

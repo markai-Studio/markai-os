@@ -1,0 +1,19 @@
+Piper en_US-kristin-medium · la voz sin internet «rápida» de Markai OS en inglés (v3/sistema/voz_local.py)
+
+Elegida por JC el 15/12/2026 tras oír cuatro muestras (la n.º 2), leída con los fonemas «en» de espeak-ng (los de su
+.onnx.json) y el ruido de su ficha (0,667 · 0,8). Solo se usa con el sistema en inglés.
+
+Voz: «kristin» (inglés de EE. UU., calidad media, una hablante, 22 050 Hz), de las voces de Piper (Rhasspy / Michael
+  Hansen y la Open Home Foundation), https://huggingface.co/rhasspy/piper-voices (en/en_US/kristin/medium).
+  - Repositorio de voces: licencia MIT (metadato «license: mit» de rhasspy/piper-voices en Hugging Face).
+  - Cadena (su ficha, MODEL_CARD, va al lado), leída el 15/12/2026:
+      Datos: unas 11,5 h de audiolibros de LibriVox (https://librivox.org) — dominio público.
+      Entrenamiento: «Trained from scratch on medium quality settings for 2000 epochs» (Bryce Beattie,
+        https://brycebeattie.com/files/tts/). Sin modelo base heredado (nada de «lessac»).
+    Toda la cadena es de dominio público bajo el repositorio MIT: se puede distribuir en la ISO pública.
+
+Fuente fija: rhasspy/piper-voices en Hugging Face, revisión 58a8b9408e89ae616f72cdef2df05ebce43aa58d (15/12/2026):
+  https://huggingface.co/rhasspy/piper-voices/resolve/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_US/kristin/medium/
+    en_US-kristin-medium.onnx       63 531 379 B  sha256 5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4
+    en_US-kristin-medium.onnx.json       4 968 B  sha256 5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c
+    MODEL_CARD                             479 B  sha256 8c181b1d5f7d8152b914faab941fcbe6b8f0495e63e5189d6f27b8c68c8393fc

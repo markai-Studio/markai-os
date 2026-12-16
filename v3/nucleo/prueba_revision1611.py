@@ -261,15 +261,15 @@ class _ConFicha(unittest.TestCase):
 
 class S6ContactosConArticulo(_ConFicha):
     def test_el_contador_no_cuenta_por_el(self):
-        self.perfil.contacto("El Contador", "conta@acme.example")
-        self.perfil.contacto("La Abogada", "abogada@bufete.example")
-        self.perfil.contacto("Pedro Gómez", "pedro@x.example")
+        self.perfil.contacto("El Contador", "conta@acme.com")
+        self.perfil.contacto("La Abogada", "abogada@bufete.com")
+        self.perfil.contacto("Pedro Gómez", "pedro@x.com")
         self.assertEqual(self.perfil.correos_nombrados("lee el correo y respóndele a la persona"), set())
-        self.assertEqual(self.perfil.correos_nombrados("mándale la factura al contador"), {"conta@acme.example"})
-        self.assertEqual(self.perfil.correos_nombrados("escríbele a la abogada"), {"abogada@bufete.example"})
-        self.assertEqual(self.perfil.correos_nombrados("escríbele a Pedro"), {"pedro@x.example"})
+        self.assertEqual(self.perfil.correos_nombrados("mándale la factura al contador"), {"conta@acme.com"})
+        self.assertEqual(self.perfil.correos_nombrados("escríbele a la abogada"), {"abogada@bufete.com"})
+        self.assertEqual(self.perfil.correos_nombrados("escríbele a Pedro"), {"pedro@x.com"})
         # tras leer un correo, enviar a quien no se nombró sigue bloqueado aunque el texto lleve «el» o «la»
-        nivel, _ = frenos.decidir("enviar_correo", {"para": "conta@acme.example", "asunto": "x", "texto": "x"},
+        nivel, _ = frenos.decidir("enviar_correo", {"para": "conta@acme.com", "asunto": "x", "texto": "x"},
                                   "lee el correo y contesta la pregunta", self.casa, True, True, False)
         self.assertEqual(nivel, BLOQUEADO)
 
@@ -315,9 +315,9 @@ class S7SecretosConCodigos(unittest.TestCase):
                       "&amp;#52;111111111111111"):
             self.assertTrue(frenos.tiene_secretos(texto), texto)
         self.assertFalse(frenos.tiene_secretos("hola &amp; adiós"))
-        nivel, _ = frenos.decidir("enviar_correo", {"para": "ana@x.example", "asunto": "pago",
+        nivel, _ = frenos.decidir("enviar_correo", {"para": "ana@x.com", "asunto": "pago",
                                                     "texto": "el número es &#52;111 1111 1111 1111"},
-                                  "mándale a ana@x.example el pago", pathlib.Path.home(), False, True, False)
+                                  "mándale a ana@x.com el pago", pathlib.Path.home(), False, True, False)
         self.assertEqual(nivel, BLOQUEADO)
 
 
@@ -361,8 +361,8 @@ class S9S10Memoria(_ConMemoria):
 class C8CorreoLimpio(unittest.TestCase):
     def test_direccion_y_ruta(self):
         import correo
-        self.assertEqual(correo.texto_limpio("Escríbele a Juan Pérez <juan@acme.example>."),
-                         "Escríbele a Juan Pérez <juan@acme.example>.")
+        self.assertEqual(correo.texto_limpio("Escríbele a Juan Pérez <juan@acme.com>."),
+                         "Escríbele a Juan Pérez <juan@acme.com>.")
         self.assertEqual(correo.texto_limpio("Está en C:\\nuevos\nSaludos"), "Está en C:\\nuevos\nSaludos")
         self.assertEqual(correo.texto_limpio("Hola\\n\\nSaludos"), "Hola\n\nSaludos")   # sin saltos de verdad: sí
         self.assertEqual(correo.texto_limpio("<p>Hola</p>"), "Hola")

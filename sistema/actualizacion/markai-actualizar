@@ -82,22 +82,38 @@ del_canal() {
   [[ $archivo == /var/lib/markai-v3-brazo/markai/* ]] && rm -f -- "$archivo"
   return $([[ $r == 0 ]] && echo 0 || echo 1)
 }
+# Idioma de lo que ve la persona (inglés si MARKAI_IDIOMA o LANG empiezan por «en», italiano por «it»; si no, español como siempre).
+case "${MARKAI_IDIOMA:-${LANG:-}}" in en*) IDI=en ;; it*) IDI=it ;; *) IDI=es ;; esac
+# dice ES EN IT: escribe la línea en el idioma de la persona
+dice() { case $IDI in en) echo "$2" ;; it) echo "$3" ;; *) echo "$1" ;; esac; }
 if [[ ${1:-} == --del-canal ]]; then
   [[ $EUID == 0 && $# == 3 && -f $2 ]] || { echo "Esto lo lanza el brazo de Markai." >&2; exit 1; }
   del_canal "$2" "$3"; exit
 fi
+[[ $IDI == en && $EUID != 0 ]] && { echo "Type it with sudo in front:  sudo markai-actualizar ${1:-FILE.sh}"; exit 1; }
+[[ $IDI == it && $EUID != 0 ]] && { echo "Scrivilo con sudo davanti:  sudo markai-actualizar ${1:-FILE.sh}"; exit 1; }
 [[ $EUID == 0 ]] || { echo "Escríbelo con sudo delante:  sudo markai-actualizar ${1:-ARCHIVO.sh}"; exit 1; }
-[[ $# -ge 1 && -f $1 ]] || { echo "Uso:  sudo markai-actualizar ARCHIVO.sh   (o: sudo markai-actualizar ARCHIVO.sh --deshacer)"; exit 1; }
-[[ -f $LLAVE ]] || { echo "Falta la llave de Markai Studio ($LLAVE). No toqué nada."; exit 1; }
-command -v openssl >/dev/null || { echo "Falta openssl para comprobar la firma. No toqué nada."; exit 1; }
+[[ $# -ge 1 && -f $1 ]] || { dice "Uso:  sudo markai-actualizar ARCHIVO.sh   (o: sudo markai-actualizar ARCHIVO.sh --deshacer)" \
+  "Usage:  sudo markai-actualizar FILE.sh   (or: sudo markai-actualizar FILE.sh --deshacer)" \
+  "Uso:  sudo markai-actualizar FILE.sh   (oppure: sudo markai-actualizar FILE.sh --deshacer)"; exit 1; }
+[[ -f $LLAVE ]] || { dice "Falta la llave de Markai Studio ($LLAVE). No toqué nada." \
+  "The Markai Studio key is missing ($LLAVE). I didn't change anything." \
+  "Manca la chiave di Markai Studio ($LLAVE). Non ho toccato niente."; exit 1; }
+command -v openssl >/dev/null || { dice "Falta openssl para comprobar la firma. No toqué nada." \
+  "openssl is missing, so I can't check the signature. I didn't change anything." \
+  "Manca openssl per controllare la firma. Non ho toccato niente."; exit 1; }
 ORIGINAL=$1; shift
 D=$(mktemp -d /root/.markai-actualizacion.XXXXXX 2>/dev/null || mktemp -d)
 trap 'rm -rf "$D"' EXIT
 install -m 600 -o root -g root "$ORIGINAL" "$D/actualizacion.sh"
 if ! firma_de_markai "$D/actualizacion.sh" "$LLAVE" "$RESERVA"; then
-  echo "Este archivo no viene firmado por Markai Studio, o lo cambiaron por el camino. No toqué nada."
-  echo "Pide el archivo otra vez a quien lo hace (no lo cojas de reenvíos)."
+  dice "Este archivo no viene firmado por Markai Studio, o lo cambiaron por el camino. No toqué nada." \
+    "This file isn't signed by Markai Studio, or it was changed along the way. I didn't change anything." \
+    "Questo file non è firmato da Markai Studio, oppure è stato modificato lungo il percorso. Non ho toccato niente."
+  dice "Pide el archivo otra vez a quien lo hace (no lo cojas de reenvíos)." \
+    "Ask for the file again from whoever makes it (don't take it from forwards)." \
+    "Richiedi di nuovo il file a chi lo prepara (non prenderlo da inoltri)."
   exit 1
 fi
-echo "» Firma de Markai Studio comprobada."
+dice "» Firma de Markai Studio comprobada." "» Markai Studio signature checked." "» Firma di Markai Studio verificata."
 MARKAI_ARCHIVO="$ORIGINAL" MARKAI_FIRMA_OK=1 bash "$D/actualizacion.sh" "$@"

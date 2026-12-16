@@ -27,6 +27,7 @@ for _ruta in ("/usr/lib/markai/v3/nucleo", str(pathlib.Path(__file__).resolve().
 import correo  # noqa: E402
 import manana  # noqa: E402
 import puente  # noqa: E402
+from idioma import t  # noqa: E402
 from nucleo import pantalla_bloqueada, ruta_socket  # noqa: E402
 
 RECORDATORIOS = pathlib.Path.home() / ".config" / "systemd" / "user"
@@ -53,7 +54,7 @@ def parte_correo():
     try:
         total, lista = correo.leer(direccion, clave, cuantos=5)
     except Exception:  # sin red o la clave cambió: el resumen sigue sin el correo
-        return "No pude mirar tu correo."
+        return t("resumen_sin_correo") or "No pude mirar tu correo."
     return manana.frase_correo(total, lista)   # la misma frase que el resumen al momento (JC 25/11)
 
 
@@ -99,4 +100,4 @@ if __name__ == "__main__":
         sys.exit(0)
     texto = componer()   # después de esperar: lo de ahora, no lo de cuando estaba bloqueada
     if not anunciar(texto):
-        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "Tu resumen", texto], check=False)
+        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", t("aviso_resumen_titulo") or "Tu resumen", texto], check=False)

@@ -10,6 +10,7 @@
 // Y el inicio (Inicio.qml): el menú compacto del botón de aplicaciones del dock.
 import QtQuick
 import QtQuick.Window
+import "Textos.js" as T
 
 Window {
     id: v
@@ -93,9 +94,9 @@ Window {
     // parado. Mientras haya un pedido en marcha (delante o de fondo), la barra, su hoja, el panel y el modo agente lo
     // dicen con «Trabajando» (Trabajando.qml), hasta que acaba.
     readonly property bool ocupada: trabajando || trabajosFondo.length > 0
-    readonly property string textoTrabajando: trabajando ? "Trabajando en ello…"
-        : trabajosFondo.length === 1 ? "Sigo de fondo con «" + trabajosFondo[0].titulo + "»"
-        : trabajosFondo.length > 1 ? "Sigo de fondo con " + trabajosFondo.length + " cosas"
+    readonly property string textoTrabajando: trabajando ? T.t("Trabajando en ello…")
+        : trabajosFondo.length === 1 ? T.t("Sigo de fondo con «") + trabajosFondo[0].titulo + T.t("»")
+        : trabajosFondo.length > 1 ? T.t("Sigo de fondo con ") + trabajosFondo.length + T.t(" cosas")
         : ""
     // JC 14/11: en la barra, solo el último turno (lo que pediste y lo que contestó), pero entero (maqueta 14/11); la
     // conversación completa, en el panel y en el modo agente. Lo que espera una decisión se ve siempre (fijo abajo).
@@ -154,8 +155,8 @@ Window {
     }
     property string dictandoEn: ""            // modo dictado del núcleo: en qué documento se está escribiendo
     property var trabajosFondo: []            // {id, titulo, paso} de los trabajos que siguen de fondo
-    readonly property string avisoDictado: dictandoEn.length ? "Dictando en «" + dictandoEn.split("/").pop()
-                                                               + "». Di «fin del dictado» para terminar" : ""
+    readonly property string avisoDictado: dictandoEn.length ? T.t("Dictando en «") + dictandoEn.split("/").pop()
+                                                               + T.t("». Di «fin del dictado» para terminar") : ""
     property bool dictando: false             // hay texto dictado a medias en los campos
     property bool dictadoNube: false          // lo dictado se pasó a texto en la nube (oido.parcial «por_nube»): marca ☁
     // Texto para el campo de la superficie que esté a la vista (dictado a medias, «Corregir»): lo oyen el panel y el
@@ -207,7 +208,7 @@ Window {
         case "listo":
             hayOido = !!(m.partes && m.partes.oido)
             nombreIA = typeof m.ia === "string" && m.ia.length ? m.ia
-                     : m.partes && m.partes.nube ? "la IA en la nube" : m.partes && m.partes.local ? "la IA del equipo" : ""
+                     : m.partes && m.partes.nube ? T.t("la IA en la nube") : m.partes && m.partes.local ? T.t("la IA del equipo") : ""
             break
         case "tamano": {   // JC 22/11: el tamaño de todo (v3/nucleo/tamano.py)
             const f = Number(m.factor)
@@ -266,12 +267,12 @@ Window {
             if (typeof m.aviso === "string" && m.aviso.length) { escuchaSola = false; avisoCampo = m.aviso; avisoTimer.restart(); break }
             if (m.motivo === "solo_equipo") {   // la persona pidió dictado solo en el equipo y aún no está (5c79572)
                 escuchaSola = false
-                avisoCampo = "El dictado sin internet aún no está listo en este equipo"
+                avisoCampo = T.t("El dictado sin internet aún no está listo en este equipo")
                 avisoTimer.restart()
                 break
             }
             if (escuchaSola) { escuchaSola = false; break }   // tocó la esfera y no dijo nada: el micro se apaga sin más
-            avisoCampo = "No te oí. Prueba otra vez o escribe."
+            avisoCampo = T.t("No te oí. Prueba otra vez o escribe.")
             avisoTimer.restart()
             break
         case "protector":   // el protector de pantalla (JC 20/11; v3/nucleo/reposo.py): muestra / quieto / quita
@@ -307,7 +308,7 @@ Window {
             anotarPaso(m.texto || "")
             break
         case "modo_dictado":
-            dictandoEn = m.activo ? String(m.archivo || "un documento") : ""
+            dictandoEn = m.activo ? String(m.archivo || T.t("un documento")) : ""
             break
         case "trabajo": {   // varios trabajos a la vez: los de fondo se ven en el panel y en el modo agente
             const id = String(m.id || "")
@@ -315,7 +316,7 @@ Window {
             const resto = trabajosFondo.filter(x => x.id !== id)
             if (m.estado === "en_marcha") {
                 const pasosT = Array.isArray(m.pasos) ? m.pasos : []
-                resto.push({ id: id, titulo: String(m.titulo || "Un trabajo"), paso: String(pasosT.length ? pasosT[pasosT.length - 1] : "") })
+                resto.push({ id: id, titulo: String(m.titulo || T.t("Un trabajo")), paso: String(pasosT.length ? pasosT[pasosT.length - 1] : "") })
             }
             trabajosFondo = resto.slice(-3)
             break
@@ -469,7 +470,7 @@ Window {
             codigoALaVista = fila.clase === "pregunta" && /\b[DFHJKMNPRTX][1-9][0-9]{2}\b/.test(fila.texto)
         // la misma tarjeta «clave» vuelve tras enviar la contraseña = no valía
         if (i >= 0 && fila.clase === "clave" && tarjetas.get(i).clase === "clave" && tarjetas.get(i).respondida)
-            fila.nota = "Esa contraseña no vale. Prueba otra vez."
+            fila.nota = T.t("Esa contraseña no vale. Prueba otra vez.")
         if (i >= 0) tarjetas.set(i, fila)
         else tarjetas.append(fila)
         if (["respuesta", "hecho", "lista", "no_entendi"].indexOf(fila.clase) >= 0) { tuvoResultado = true; mostrarPasos = false }
@@ -557,7 +558,7 @@ Window {
         const i = buscar(tid)
         if (i < 0) return
         if (!puente.conectado) {
-            tarjetas.setProperty(i, "nota", "Dame un momento, estoy terminando de arrancar.")
+            tarjetas.setProperty(i, "nota", T.t("Dame un momento, estoy terminando de arrancar."))
             return
         }
         if (red.startsWith("ia:")) puente.enviar({ tipo: "clave_ia", proveedor: red.slice(3), clave: texto })
@@ -606,7 +607,7 @@ Window {
         if (puente.conectado) puente.enviar(msg)
         else {
             pedidoEnEspera = msg
-            ponerTarjeta({ id: "arranque", clase: "aviso", texto: "Dame un momento, estoy terminando de arrancar." })
+            ponerTarjeta({ id: "arranque", clase: "aviso", texto: T.t("Dame un momento, estoy terminando de arrancar.") })
         }
         recalcular()
     }
@@ -1301,7 +1302,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(0, parent.width - botonPanel.width - Math.round(v.letra))
                     elide: Text.ElideRight
-                    text: v.deAviso ? "Ciérrala con ✕ o sigue con lo tuyo" : "Esc o un clic fuera para cerrar"
+                    text: v.deAviso ? T.t("Ciérrala con ✕ o sigue con lo tuyo") : T.t("Esc o un clic fuera para cerrar")
                     color: tema.secundario   // ≥ 4,5:1 sobre el vidrio (antes #6B7380, que no se leía)
                     font.family: v.fuente; font.pixelSize: v.px(v.letra - 2)
                 }
@@ -1315,7 +1316,7 @@ Window {
                     Text {
                         id: textoPanel
                         anchors.centerIn: parent
-                        text: "Seguir en el panel  →"
+                        text: T.t("Seguir en el panel  →")
                         color: tema.acentoTexto   // el cielo, más claro: ≥ 4,5:1 sobre el vidrio (#7FB0E8 se quedaba en 2,8:1)
                         font.family: v.fuente; font.pixelSize: v.px(v.letra - 1); font.weight: Font.Medium
                     }
@@ -1390,10 +1391,10 @@ Window {
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight   // en la barra, el aviso largo se recorta con «…»; entero, en cajaAviso (encima)
                         visible: campo.text.length === 0
-                        text: v.avisoCampo || v.avisoDictado || (v.esperaClave ? "Pega la clave arriba, o pídeme otra cosa"
-                              : v.pasandoATexto ? "Te entendí; un momento…"
-                              : v.escuchando || v.micPedido ? "Te escucho… al callar lo mando (o toca ↑)"
-                              : v.ocupada ? "Puedes pedirme otra cosa" : "Pídeme algo")
+                        text: v.avisoCampo || v.avisoDictado || (v.esperaClave ? T.t("Pega la clave arriba, o pídeme otra cosa")
+                              : v.pasandoATexto ? T.t("Te entendí; un momento…")
+                              : v.escuchando || v.micPedido ? T.t("Te escucho… al callar lo mando (o toca ↑)")
+                              : v.ocupada ? T.t("Puedes pedirme otra cosa") : T.t("Pídeme algo"))
                         color: tema.secundario   // ≥ 4,5:1 sobre el vidrio (antes #8C8C8C)
                         font: campo.font
                     }
@@ -1417,7 +1418,7 @@ Window {
                         letra: v.px(v.letra - 1)
                         fuente: v.fuente
                         color: tema.acentoTexto
-                        texto: v.trabajando ? "Trabajando" : "De fondo"
+                        texto: v.trabajando ? T.t("Trabajando") : T.t("De fondo")
                     }
                     // lo dictado salió del equipo (se pasó a texto en la nube): una marca discreta junto al texto
                     Text {
@@ -1427,7 +1428,7 @@ Window {
                         text: "☁"
                         color: tema.secundario
                         font.family: v.fuente; font.pixelSize: v.px(v.letra)
-                        Accessible.name: "Dictado en la nube"
+                        Accessible.name: T.t("Dictado en la nube")
                     }
                     // JC 30/11: «En conversación · ✕», fija mientras dura el modo; tocarla lo termina. El punto se
                     // enciende con el micro abierto (sin animación propia: no gasta fotogramas)
@@ -1439,7 +1440,7 @@ Window {
                         color: zonaConversacion.containsMouse ? tema.escuchaFondo : "transparent"
                         border.color: tema.escuchaFilo; border.width: 1
                         Accessible.role: Accessible.Button
-                        Accessible.name: "En conversación. Terminar la conversación"
+                        Accessible.name: T.t("En conversación. Terminar la conversación")
                         Row {
                             id: filaConversacion
                             anchors.centerIn: parent
@@ -1451,7 +1452,7 @@ Window {
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "En conversación  ·  ✕"
+                                text: T.t("En conversación  ·  ✕")
                                 color: tema.escuchaTexto   // sigue al tema (≥ 4,5:1)
                                 font.family: v.fuente; font.pixelSize: v.px(v.letra - 1); font.weight: Font.Medium
                             }
@@ -1468,11 +1469,11 @@ Window {
                         color: zonaPanelBarra.containsMouse ? tema.acentoA(0.15) : "transparent"
                         border.color: tema.acentoA(0.4); border.width: 1
                         Accessible.role: Accessible.Button
-                        Accessible.name: "Seguir en el panel"
+                        Accessible.name: T.t("Seguir en el panel")
                         Text {
                             id: textoPanelBarra
                             anchors.centerIn: parent
-                            text: "Panel  →"
+                            text: T.t("Panel  →")
                             color: tema.acentoTexto   // el mismo cielo claro del botón de la hoja (≥ 4,5:1 sobre el vidrio)
                             font.family: v.fuente; font.pixelSize: v.px(v.letra - 1); font.weight: Font.Medium
                         }
@@ -1486,7 +1487,7 @@ Window {
                         color: zonaCerrar.containsMouse ? tema.tinta(0.15) : "transparent"
                         border.color: tema.tinta(0.6); border.width: 1
                         Accessible.role: Accessible.Button
-                        Accessible.name: "Cerrar"
+                        Accessible.name: T.t("Cerrar")
                         Repeater {   // la ✕ dibujada (sin iconos de terceros)
                             model: [45, -45]
                             Rectangle {

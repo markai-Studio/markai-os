@@ -104,7 +104,7 @@ install -m 644 "$ORIGEN"/v3/sistema/modelos/{LICENCIA-canary.txt,LICENCIA-sherpa
 # /usr/lib/markai/voz/piper o la baja markai-dictado-bajar; la natural (Kokoro) la baja markai-voz-natural-bajar solo en
 # equipos modernos. Aquí, el programa y sus licencias
 install -m 644 "$ORIGEN/v3/sistema/voz_local.py" "$V3/sistema/"
-install -m 644 "$ORIGEN"/v3/sistema/modelos/{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt} "$V3/sistema/modelos/"
+install -m 644 "$ORIGEN"/v3/sistema/modelos/{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-piper-en_US-kristin.txt,LICENCIA-piper-it_IT-serena.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt} "$V3/sistema/modelos/"
 # quitar el fondo de una foto sin internet (JC 19/11): U²-Net pequeño, Apache-2.0, 4,4 MB (fondo.py mira su huella)
 install -m 644 "$ORIGEN"/v3/sistema/modelos/{u2netp.onnx,LICENCIA-u2netp.txt} "$V3/sistema/modelos/"
 for f in "$ORIGEN"/v3/voz/*.txt; do [[ -f "$f" ]] && install -m 644 "$f" "$V3/voz/"; done
@@ -126,7 +126,7 @@ if [[ ! -x "$ORIGEN/v3/cara/markai-cara" ]] && command -v g++ >/dev/null && [[ -
 fi
 if [[ -x "$ORIGEN/v3/cara/markai-cara" ]]; then
   install -m 755 "$ORIGEN/v3/cara/markai-cara" "$V3/cara/"
-  install -d "$V3/cara/qml" && install -m 644 "$ORIGEN"/v3/cara/qml/*.qml "$ORIGEN"/v3/cara/qml/*.qsb "$V3/cara/qml/"
+  install -d "$V3/cara/qml" && install -m 644 "$ORIGEN"/v3/cara/qml/*.qml "$ORIGEN"/v3/cara/qml/*.js "$ORIGEN"/v3/cara/qml/*.qsb "$V3/cara/qml/"
   # los protectores de pantalla de diseño (JC 22/11): bucles H.264 e imágenes fijas
   install -d "$V3/cara/qml/protectores" && install -m 644 "$ORIGEN"/v3/cara/qml/protectores/* "$V3/cara/qml/protectores/"
   ln -sf "$V3/cara/markai-cara" /usr/bin/markai-cara
@@ -139,7 +139,7 @@ if [[ ! -x "$ORIGEN/v3/dock/markai-dock" ]] && command -v g++ >/dev/null && [[ -
 fi
 if [[ -x "$ORIGEN/v3/dock/markai-dock" ]]; then
   install -D -m 755 "$ORIGEN/v3/dock/markai-dock" "$V3/dock/markai-dock"
-  install -d "$V3/dock/qml" && install -m 644 "$ORIGEN"/v3/dock/qml/*.qml "$ORIGEN"/v3/dock/qml/*.qsb "$V3/dock/qml/"
+  install -d "$V3/dock/qml" && install -m 644 "$ORIGEN"/v3/dock/qml/*.qml "$ORIGEN"/v3/dock/qml/*.js "$ORIGEN"/v3/dock/qml/*.qsb "$V3/dock/qml/"
   # el vidrio de Markai (JC 24/11), el mismo de la barra: aunque el dock se hubiera construido antes de tenerlo
   install -m 644 "$ORIGEN/v3/cara/qml/Vidrio.qml" "$V3/dock/qml/Vidrio.qml"
   # y sus colores en claro y en oscuro (lupa 30/11: sin Tema.qml, ni Vidrio.qml ni Dock.qml cargan)

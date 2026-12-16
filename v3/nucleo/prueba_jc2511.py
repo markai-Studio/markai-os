@@ -423,7 +423,7 @@ class ResumenEnElNucleo(BaseFase1):
 class ResumenCorreo(unittest.IsolatedAsyncioTestCase):
     async def test_con_el_correo_y_sin_el(self):
         import correo
-        with mock.patch.object(correo, "direccion", return_value="ana@x.example"), \
+        with mock.patch.object(correo, "direccion", return_value="ana@x.com"), \
                 mock.patch.object(correo, "clave_vale", return_value=True), \
                 mock.patch.object(correo, "leer", return_value=(2, [{"de": "Pedro"}, {"de": "Luz"}])):
             async def llave(_):

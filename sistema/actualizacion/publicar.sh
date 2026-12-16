@@ -6,6 +6,8 @@
 #   notas           qué trae, en español y corto (salen en «Hay una actualización de Markai (…). ¿La pongo?»)
 #   VERSION_MINIMA  desde qué versión se puede saltar a esta («0»: desde cualquiera; es lo de fábrica)
 #   CARPETA         dónde deja ultima.json (de fábrica, junto al .sh)
+# MARKAI_URL_SH=https://…  (Mia 07/12): la carpeta https donde va el .sh si no es URL_BASE (SourceForge:
+#   https://downloads.sourceforge.net/project/markai-os/actualizaciones); ultima.json sigue en URL_BASE (markaistudio.com)
 # Comprueba la firma del .sh con la llave pública del sistema, saca su versión, su sha256 y su tamaño, escribe el
 # manifiesto (canal.py: lo que un equipo no aceptaría no sale), lo firma con firmar.sh, lo mismo que firma los .sh
 # (este guion no lee la llave), y mete los dos en ultima.json. Al final vuelve a comprobarlo todo como cada equipo.
@@ -17,7 +19,7 @@
 #    lleva días viendo solo manifiestos caducados avisa de que no puede comprobar si hay novedades.
 set -euo pipefail
 [[ $# -ge 3 && $# -le 5 && -f $1 ]] || { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
-ARCHIVO=$1; BASE=${2%/}; NOTAS=$3; MINIMA=${4:-0}; CARPETA=${5:-$(dirname "$1")}
+ARCHIVO=$1; BASE=${2%/}; NOTAS=$3; URL_SH=${MARKAI_URL_SH:-$BASE}; URL_SH=${URL_SH%/}; MINIMA=${4:-0}; CARPETA=${5:-$(dirname "$1")}
 DIAS=${MARKAI_CADUCA_DIAS:-30}
 A=$(cd "$(dirname "$0")" && pwd)
 R=$(cd "$A/../.." && pwd)
@@ -37,7 +39,7 @@ TAMANO=$(wc -c < "$ARCHIVO" | tr -d ' ')
 NOMBRE=$(basename "$ARCHIVO")
 AHORA=$(date +%s)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-python3 -I "$CANAL" manifiesto "$VERSION" "$BASE/$NOMBRE" "$SHA" "$TAMANO" "$MINIMA" "$NOTAS" "$AHORA" \
+python3 -I "$CANAL" manifiesto "$VERSION" "$URL_SH/$NOMBRE" "$SHA" "$TAMANO" "$MINIMA" "$NOTAS" "$AHORA" \
   "$((AHORA + DIAS * 86400))" > "$T/manifiesto.json" || { echo "no pude hacer el manifiesto (¿URL_BASE https?)" >&2; exit 1; }
 python3 -I "$CANAL" mensaje "$T/manifiesto.json" > "$T/mensaje"
 bash "$A/firmar.sh" "$T/mensaje" "$T/firma" || { echo "no pude firmar el manifiesto" >&2; exit 1; }
@@ -47,4 +49,4 @@ python3 -I "$CANAL" comprobar "$T/ultima.json" "$PUBLICA" "$RESERVA" \
   || { echo "la firma del manifiesto no se comprueba con la llave pública del sistema: ¿llave equivocada?" >&2; exit 1; }
 cp "$T/ultima.json" "$CARPETA/"
 echo "Listo: $CARPETA/ultima.json (versión $VERSION, $TAMANO bytes; caduca en $DIAS días)."
-echo "Sube a $BASE/: primero $NOMBRE, después ultima.json. Vuelve a publicarlo antes de $DIAS días."
+echo "Sube primero $NOMBRE a $URL_SH/ y después ultima.json a $BASE/. Vuelve a publicarlo antes de $DIAS días."

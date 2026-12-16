@@ -1,0 +1,21 @@
+Piper it_IT-serena-medium · la voz sin internet «rápida» de Markai OS en italiano (v3/sistema/voz_local.py)
+
+Elegida por JC el 15/12/2026 tras oír a Paola y a Serena, leída con los fonemas «it» de espeak-ng (los de su
+.onnx.json) y el ruido de su ficha (0,6 · 0,4). Solo se usa con el sistema en italiano.
+
+Voz: «serena» (italiano, calidad media, una hablante, 22 050 Hz), de las voces de Piper (Rhasspy / Michael Hansen y la
+  Open Home Foundation), https://huggingface.co/rhasspy/piper-voices (it/it_IT/serena/medium).
+  - Repositorio de voces: licencia MIT (metadato «license: mit» de rhasspy/piper-voices en Hugging Face).
+  - Cadena (su ficha, MODEL_CARD, va al lado), leída el 15/12/2026:
+      Entrenamiento: «Trained from scratch» (sin modelo base heredado; nada de «lessac»).
+      Datos: «serena-synthetic-it-27h» de Marco Baccarani, https://huggingface.co/datasets/committa/serena-synthetic-it-27h
+        — CC-BY-4.0 (pide atribución). Audio sintético hecho con Qwen3-TTS-1.7B-Base; frases en su mayoría de Tatoeba
+        (CC BY 2.0 FR). Su autor no verificó con qué datos se entrenó Qwen3-TTS: es el eslabón sin comprobar (avisado a
+        JC el 15/12, que la eligió igual; si diera problemas, la alternativa es Paola, CC0).
+  Atribución: «serena-synthetic-it-27h» by Marco Baccarani (CC BY 4.0); frases de Tatoeba (https://tatoeba.org, CC BY 2.0 FR).
+
+Fuente fija: rhasspy/piper-voices en Hugging Face, revisión 58a8b9408e89ae616f72cdef2df05ebce43aa58d (15/12/2026):
+  https://huggingface.co/rhasspy/piper-voices/resolve/58a8b9408e89ae616f72cdef2df05ebce43aa58d/it/it_IT/serena/medium/
+    it_IT-serena-medium.onnx       63 516 051 B  sha256 fe4e26b2c1236e2a44d2e295cad564d94a0d8b0a9fca1ccdfd70dd4af3116eb5
+    it_IT-serena-medium.onnx.json       5 254 B  sha256 14cb4995874138b2792ae07753b5540942124761af9ae6609f9b520f28837881
+    MODEL_CARD                            266 B  sha256 1d0dbdc0182d19f6510fd3dcd2893587912a65f8cafe6da57754863f168bbe7e

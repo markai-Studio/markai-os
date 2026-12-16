@@ -77,4 +77,6 @@ def cargar(rapido=True):
     lib = pathlib.Path(os.environ.get("MARKAI_OIDO_LIB", pathlib.Path(__file__).with_name("liboido-whisper.so")))
     modelos = pathlib.Path(os.environ.get("MARKAI_OIDO_MODELOS", "/usr/lib/markai/oido"))
     hilos = int(os.environ.get("MARKAI_OIDO_HILOS", "2"))
-    return Whisper(lib, modelos / ("rapido.bin" if rapido else "modelo.bin"), hilos=hilos)
+    idioma = (os.environ.get("MARKAI_IDIOMA") or os.environ.get("LANG") or "es")[:2].lower()
+    return Whisper(lib, modelos / ("rapido.bin" if rapido else "modelo.bin"), hilos=hilos,
+                   idioma=idioma if idioma in ("es", "en", "it") else "es")

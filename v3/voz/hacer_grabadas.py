@@ -21,6 +21,17 @@ FRASES = {
     "hecho": "Hecho.",
     "arrancando": "Dame un momento, estoy terminando de arrancar.",
 }
+# Rama idioma-en (14/12): las mismas frases fijas en inglés (van a grabadas/en/, ver voz.GRABADAS).
+FRASES_EN = {
+    "si": "Yes?",
+    "listo": "Done.",
+    "un_momento": "One moment.",
+    "no_entendi": "Sorry, I didn't catch that.",
+    "hecho": "Done.",
+    "arrancando": "Give me a moment, I'm still starting up.",
+}
+if V.IDIOMA == "en":
+    FRASES = FRASES_EN
 
 
 def frases_del_catalogo():
@@ -31,7 +42,7 @@ def frases_del_catalogo():
     raiz = pathlib.Path(__file__).resolve().parent.parent
     sys.path.insert(0, str(raiz / "nucleo"))
     from voz_grabada import FIN_FRASE, normal   # el mismo corte y la misma forma que usa el núcleo al hablar
-    datos = json.loads((raiz / "idiomas" / "es.json").read_text())
+    datos = json.loads((raiz / "idiomas" / f"{V.IDIOMA}.json").read_text())
     textos = [v for v in datos.get("frases", {}).values() if isinstance(v, str)]
     textos += [v for v in datos.values() if isinstance(v, str)]
     textos += [v for v in datos.get("respuestas", {}).values() if isinstance(v, str)]   # «hola», «gracias»…
@@ -54,7 +65,7 @@ def tin(frecuencia):
 
 
 def main():
-    carpeta = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).with_name("grabadas"))
+    carpeta = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else V.GRABADAS)
     carpeta.mkdir(parents=True, exist_ok=True)
     motor = V.cargar_motor()
     motor.sintetizar("Hola.")

@@ -47,7 +47,7 @@ class Receptor(unittest.TestCase):
     def test_lista_cerrada(self):
         self.assertEqual(self.e.limpiar("uso", ["casa", "malo"]), ["casa"])
         self.assertIsNone(self.e.limpiar("otra", 1))
-        self.assertEqual(self.e.limpiar("correo", "lucia@ejemplo.example"), "lucia@ejemplo.example")
+        self.assertEqual(self.e.limpiar("correo", "lucia@ejemplo.com"), "lucia@ejemplo.com")
         self.assertIsNone(self.e.limpiar("correo", "no es un correo"))
         self.assertIsNone(self.e.abrir_pagina("https://cualquier.cosa"))
         self.assertNotIn("openrouter", self.e.PAGINAS)
@@ -228,6 +228,43 @@ class PasoMarkai(unittest.TestCase):
         self.tmp.cleanup()
         sys.modules.pop("libcalamares", None)
 
+    def _casas(self):
+        for base in ("etc/skel", "home/ana"):
+            for n in ("Escritorio", "Descargas", "Plantillas", "Público", "Documentos", "Música", "Imágenes", "Vídeos",
+                      ".config"):
+                (self.raiz / base / n).mkdir(parents=True)
+        (self.raiz / "etc/xdg").mkdir()
+        (self.raiz / "etc/xdg/user-dirs.defaults").write_text("DOWNLOAD=Descargas\n")
+        (self.raiz / "home/ana/Documentos/carta.txt").write_text("hola")
+
+    def test_carpetas_en_ingles(self):
+        """JC 15/12 (una ISO, dos idiomas): con el sistema en inglés, Downloads, Documents…; nada con algo dentro."""
+        self._casas()
+        self.m.carpetas_en_ingles(self.raiz, "ana", {"LANG": "en_US.UTF-8"})
+        casa = self.raiz / "home/ana"
+        self.assertTrue((casa / "Downloads").is_dir() and not (casa / "Descargas").exists())
+        self.assertEqual((casa / "Documentos/carta.txt").read_text(), "hola")   # tenía algo: se queda igual
+        dirs = (casa / ".config/user-dirs.dirs").read_text()
+        self.assertIn('XDG_DOWNLOAD_DIR="$HOME/Downloads"', dirs)
+        self.assertIn('XDG_DOCUMENTS_DIR="$HOME/Documentos"', dirs)
+        self.assertTrue((self.raiz / "etc/skel/Documents").is_dir())
+        self.assertIn("DOWNLOAD=Downloads", (self.raiz / "etc/xdg/user-dirs.defaults").read_text())
+
+    def test_carpetas_en_italiano(self):
+        self._casas()
+        self.m.carpetas_en_ingles(self.raiz, "ana", {"LANG": "it_IT.UTF-8"})
+        casa = self.raiz / "home/ana"
+        self.assertTrue((casa / "Scaricati").is_dir() and (casa / "Immagini").is_dir())
+        self.assertIn('XDG_DOWNLOAD_DIR="$HOME/Scaricati"', (casa / ".config/user-dirs.dirs").read_text())
+        self.assertEqual((casa / ".config/user-dirs.locale").read_text(), "it_IT\n")
+
+    def test_carpetas_en_espanol_no_cambian(self):
+        self._casas()
+        self.m.carpetas_en_ingles(self.raiz, "ana", {"LANG": "es_CO.UTF-8"})
+        self.assertTrue((self.raiz / "home/ana/Descargas").is_dir())
+        self.assertFalse((self.raiz / "home/ana/.config/user-dirs.dirs").exists())
+        self.assertEqual((self.raiz / "etc/xdg/user-dirs.defaults").read_text(), "DOWNLOAD=Descargas\n")
+
     def test_formatos_siguen_al_idioma(self):
         """JC 22/11 (Asus con teclado italiano): Calamares puso los formatos de Italia con el sistema en español."""
         (self.raiz / "etc/default").mkdir(parents=True)
@@ -301,12 +338,12 @@ class PasoMarkai(unittest.TestCase):
         llaves.write_text(json.dumps({"gemini": "AIza" + "x" * 35}))
         original = self.m.leer_json
         self.m.leer_json = lambda ruta: original(llaves) if "llaves" in str(ruta) else original(ruta)
-        eleccion = {"ia": {"modo": "gratis", "proveedor": "gemini"}, "correo": "lucia@ejemplo.example"}
+        eleccion = {"ia": {"modo": "gratis", "proveedor": "gemini"}, "correo": "lucia@ejemplo.com"}
         with mock.patch("pathlib.Path.unlink"):
             self.m.preparar_persona(self.raiz, "lucia", "Lucía", eleccion)
         config = self.raiz / "home/lucia/.config/markai"
         cuenta = json.loads((config / "cuenta.json").read_text())
-        self.assertEqual(cuenta, {"nombre": "Lucía", "correo": "lucia@ejemplo.example"})
+        self.assertEqual(cuenta, {"nombre": "Lucía", "correo": "lucia@ejemplo.com"})
         lista = json.loads((config / "proveedores.json").read_text())
         self.assertEqual(lista[0]["nombre"], "gemini")
         self.assertTrue(lista[-1].get("local"))
@@ -889,6 +926,21 @@ class DobleArranque(unittest.TestCase):
             titulo, texto = self.m.run()
         self.assertIn("Falta la partición de arranque (EFI)", titulo)
         self.assertIn("/boot/efi", texto)
+
+    def test_marcas_de_windows_caben_en_calamares(self):
+        """Amigo de JC 12/12: la partición de recuperación de Windows trae partattrs con el bit 63; devolverla tal
+        cual paraba el instalador («Python int too large to convert to C long»)."""
+        partes = self.particiones() + [{"device": "/dev/vda4", "fs": "ntfs", "mountPoint": "", "claimed": False,
+                                        "partattrs": 0x8000000000000001, "features": {"x": 2**64 - 1}}]
+        self.gs.update({"firmwareType": "efi", "efiSystemPartition": "/boot/efi", "partitions": partes})
+        with mock.patch.object(self.m, "bloques", return_value=self.lista_pc()), \
+             mock.patch.object(self.m, "medio_en_vivo", return_value="/dev/sdb2"):
+            self.assertIsNone(self.m.run())
+        win = next(p for p in self.gs["partitions"] if p["device"] == "/dev/vda4")
+        self.assertEqual(win["partattrs"], "0x8000000000000001")   # Calamares solo acepta enteros de 32 bits
+        self.assertEqual(win["features"]["x"], "0xffffffffffffffff")
+        self.assertEqual(self.m.para_calamares([True, 0, -5, "a", 2**31 - 1, 2**31]),
+                         [True, 0, -5, "a", 2**31 - 1, "0x80000000"])
 
     def test_run_la_deja_en_calamares(self):
         self.gs.update({"firmwareType": "efi", "efiSystemPartition": "/boot/efi", "partitions": self.particiones()})

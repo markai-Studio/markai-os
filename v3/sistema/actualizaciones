@@ -24,7 +24,7 @@ for _ruta in ("/usr/lib/markai/v3/nucleo", str(pathlib.Path(__file__).resolve().
     if os.path.isdir(_ruta):
         sys.path.insert(0, _ruta)
         break
-from idioma import frase  # noqa: E402
+from idioma import frase, t as texto_de  # noqa: E402
 
 ESTADO = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local" / "state")) / "markai" / \
     "actualizaciones.json"
@@ -101,7 +101,7 @@ def main(argv=()):
     if not t:
         return 0
     if not anunciar(t):
-        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "Actualizaciones", t], check=False)
+        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", texto_de("aviso_actualizaciones_titulo") or "Actualizaciones", t], check=False)
     apuntar()
     return 0
 

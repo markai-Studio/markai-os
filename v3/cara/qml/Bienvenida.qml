@@ -23,6 +23,7 @@
 // de paso. Textos ≥ 4,5:1 sobre el vidrio (los mismos colores que el panel).
 import QtQuick
 import QtQuick.Window
+import "Textos.js" as T
 
 Window {
     id: b
@@ -36,7 +37,7 @@ Window {
     transientParent: null
     color: "transparent"
     flags: Qt.FramelessWindowHint
-    title: "Markai · bienvenida"
+    title: T.t("Markai · bienvenida")
     objectName: "bienvenida"
     width: Screen.width > 0 ? Screen.width : 1366
     height: Screen.height > 0 ? Screen.height : 768
@@ -149,7 +150,7 @@ Window {
     // tapada por la capa y sin teclado (BienvenidaCapa.qml): la bienvenida se cierra también
     function abrioVentana(app) {
         if (guia || app === "ventana-del-sistema") salir()
-        else nota = "Lo abrí detrás de esta bienvenida: lo verás al terminar."
+        else nota = T.t("Lo abrí detrás de esta bienvenida: lo verás al terminar.")
     }
     function actividad() { quieta = false; reposo.restart() }
     // solo pruebas: dónde está cada cosa (la esfera tiene que estar en su sitio, dentro del vidrio)
@@ -279,7 +280,7 @@ Window {
             Boton {
                 id: botonCerrar
                 anchors { right: parent.right; rightMargin: Math.round(16 * b.s); top: parent.top; topMargin: Math.round(16 * b.s) }
-                texto: "✕"; nombre: "Cerrar"; s: b.s; letra: b.letra; redondo: true
+                texto: "✕"; nombre: T.t("Cerrar"); s: b.s; letra: b.letra; redondo: true
                 onPulsado: b.salir()
             }
 
@@ -549,8 +550,8 @@ Window {
                 Boton {
                     id: botonSaltar
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                    texto: b.guia ? "Ver la bienvenida" : "Saltar"; s: b.s; letra: b.letra; plano: true
-                    nombre: b.guia ? "Ver la bienvenida" : "Saltar la bienvenida"
+                    texto: b.guia ? T.t("Ver la bienvenida") : T.t("Saltar"); s: b.s; letra: b.letra; plano: true
+                    nombre: b.guia ? T.t("Ver la bienvenida") : T.t("Saltar la bienvenida")
                     onPulsado: b.guia ? b.mostrar("bienvenida", b.datos) : b.salir()
                 }
                 // el hilo: cinco puntos unidos por una línea de 1 px que se va llenando
@@ -560,7 +561,7 @@ Window {
                     anchors.centerIn: parent
                     width: Math.round(150 * b.s); height: Math.round(12 * b.s)
                     Accessible.role: Accessible.ProgressBar
-                    Accessible.name: "Paso " + (b.paso + 1) + " de 5"
+                    Accessible.name: T.t("Paso ") + (b.paso + 1) + T.t(" de 5")
                     Rectangle { x: 5; width: parent.width - 10; y: parent.height / 2; height: 1; color: b.cLinea }
                     Rectangle {
                         x: 5; y: parent.height / 2; height: 1; color: b.cAcento
@@ -587,14 +588,14 @@ Window {
                     spacing: Math.round(8 * b.s)
                     Boton {
                         visible: !b.guia && b.paso > 0
-                        texto: "Atrás"; s: b.s; letra: b.letra
+                        texto: T.t("Atrás"); s: b.s; letra: b.letra
                         onPulsado: b.atras()
                     }
                     Boton {
                         id: botonPrincipal
                         principal: true
-                        texto: b.guia ? "Cerrar" : b.paso >= 4 ? "Empezar" : "Siguiente  →"
-                        nombre: b.guia ? "Cerrar la guía" : b.paso >= 4 ? "Empezar a usar Markai" : "Siguiente paso"
+                        texto: b.guia ? T.t("Cerrar") : b.paso >= 4 ? T.t("Empezar") : T.t("Siguiente  →")
+                        nombre: b.guia ? T.t("Cerrar la guía") : b.paso >= 4 ? T.t("Empezar a usar Markai") : T.t("Siguiente paso")
                         s: b.s; letra: b.letra
                         onPulsado: b.siguiente()
                     }
@@ -794,7 +795,7 @@ Window {
         border.color: activeFocus ? tema.acento : "transparent"; border.width: activeFocus ? 2 : 0
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
-        Accessible.name: "Probar: " + texto
+        Accessible.name: T.t("Probar: ") + texto
         Accessible.onPressAction: tocada()
         Keys.onReturnPressed: tocada()
         Keys.onEnterPressed: tocada()
@@ -806,7 +807,7 @@ Window {
             x: Math.round(9 * fr.s); y: Math.round(6 * fr.s)
             width: parent.width - 2 * x
             wrapMode: Text.Wrap
-            text: "«" + fr.texto + "»"
+            text: T.t("«") + fr.texto + T.t("»")
             textFormat: Text.PlainText
             color: tema.acentoTexto
             font.family: "Schibsted Grotesk"; font.pixelSize: Math.max(13, Math.round(fr.letra - 1))

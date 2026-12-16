@@ -2087,7 +2087,7 @@ def de_la_fase1(texto):
         que = _con_tildes(original, m, "q")
         # JC 07/12: «…de Spider-Man y ponla de fondo»: lo de buscar es «Spider-Man»; ponerla de fondo lo hace el núcleo
         # al bajarla (nucleo.PIDE_DE_FONDO), con el texto entero
-        que = re.sub(r",?\s+y\s+(?:p[oó]n|col[oó]c|[uú]s|d[eé]j|establ|camb)\w*\b.*\bfondo\b.*$", "",
+        que = re.sub(r",?\s+y\s+(?:p[oó]n|col[oó]c|[uú]s|d[eé]j|establ|camb)\w*\b.*\b(?:fondo|(?:de|como) (?:escritorio|pantalla))\b.*$", "",
                      que or "", flags=re.I).strip()
         if que and len(que.split()) <= 8:
             return ("hacer", "web", "imagen", {"consulta": que})

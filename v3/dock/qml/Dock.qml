@@ -29,6 +29,7 @@ import QtQuick.Shapes
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
+import "Textos.js" as T
 
 Window {
     id: v
@@ -149,9 +150,9 @@ Window {
                                       "org.kde.kate": "#F7C744", "systemsettings": "#A0A8B8", "org.kde.konsole": "#5BD38A",
                                       "markai-papelera": "#9AA4B2" })
     // Nombres sencillos (el rótulo): lo que hace, no la marca del programa
-    readonly property var nombres: ({ "org.kde.dolphin": "Archivos", "firefox": "Internet", "org.kde.okular": "Documentos",
-                                      "org.kde.kate": "Notas", "systemsettings": "Preferencias", "org.kde.konsole": "Terminal",
-                                      "markai-papelera": "Papelera" })
+    readonly property var nombres: ({ "org.kde.dolphin": T.t("Archivos"), "firefox": "Internet", "org.kde.okular": T.t("Documentos"),
+                                      "org.kde.kate": T.t("Notas"), "systemsettings": T.t("Preferencias"), "org.kde.konsole": "Terminal",
+                                      "markai-papelera": T.t("Papelera") })
     function nombreDe(appId, otro) { return nombres[String(appId || "").replace(/\.desktop$/, "")] ?? otro }
     function colorDe(appId) {
         const id = String(appId || "").replace(/\.desktop$/, "")
@@ -356,7 +357,7 @@ Window {
     Icono {
         casilla: 0
         icono: "view-app-grid-symbolic"
-        nombre: "Aplicaciones"
+        nombre: T.t("Aplicaciones")
         tono: "#8E7CF0"
         onPulsado: puente.menuApps()
     }
@@ -400,7 +401,7 @@ Window {
             ligero: puente.ligero
             estado: puente.caraAbierta ? "riposo" : ({ pienso: "pensa", trabajo: "lavora", escucho: "ascolta", hablo: "parla", error: "errore" })[puente.estado] ?? "riposo"
         }
-        Rotulo { texto: "Pídeme algo"; visible: esfera.encima && v.barra < 0.1 && v.nace > 0.99 }
+        Rotulo { texto: T.t("Pídeme algo"); visible: esfera.encima && v.barra < 0.1 && v.nace > 0.99 }
         MouseArea {
             anchors.fill: parent
             preventStealing: true
@@ -707,19 +708,19 @@ Window {
         const id = idLimpio(m.AppId)
         const op = []
         if (ic.papelera) {
-            op.push({ t: "Abrir la papelera", a: "abrir" })
+            op.push({ t: T.t("Abrir la papelera"), a: "abrir" })
             // lupa 30/11: vaciarla es borrar para siempre: el núcleo pide el botón en la barra, como por voz (solo con
             // un programa del dock que sabe mandarlo y si hay algo dentro)
-            if (puedeVaciar && puente.papeleraLlena === true) op.push({ t: "Vaciar la papelera…", a: "vaciar" })
+            if (puedeVaciar && puente.papeleraLlena === true) op.push({ t: T.t("Vaciar la papelera…"), a: "vaciar" })
         }
         else {
-            if (m.IsWindow === true) op.push({ t: "Nueva ventana", a: "nueva" })
-            if (enFijas(id) !== "") op.push({ t: "Quitar del dock", a: "quitar" })
+            if (m.IsWindow === true) op.push({ t: T.t("Nueva ventana"), a: "nueva" })
+            if (enFijas(id) !== "") op.push({ t: T.t("Quitar del dock"), a: "quitar" })
             else if (typeof puente.idDeUrl === "function" && puente.idDeUrl("applications:" + id + ".desktop") !== "")
-                op.push({ t: "Dejar en el dock", a: "dejar" })
-            if (m.IsWindow === true) op.push({ t: m.IsGroupParent === true ? "Cerrar todas" : "Cerrar", a: "cerrar" })
-            if (m.IsWindow !== true) op.unshift({ t: "Abrir", a: "abrir" })
-            if (sePuedeDesinstalar(id)) op.push({ t: "Desinstalar…", a: "desinstalar" })
+                op.push({ t: T.t("Dejar en el dock"), a: "dejar" })
+            if (m.IsWindow === true) op.push({ t: m.IsGroupParent === true ? T.t("Cerrar todas") : T.t("Cerrar"), a: "cerrar" })
+            if (m.IsWindow !== true) op.unshift({ t: T.t("Abrir"), a: "abrir" })
+            if (sePuedeDesinstalar(id)) op.push({ t: T.t("Desinstalar…"), a: "desinstalar" })
         }
         menuApp = ic; menuFila = fila; menuOpciones = op
         Qt.callLater(zonas)
@@ -1011,7 +1012,7 @@ Window {
             roundToIconSize: false
             isMask: false        // los iconos de Markai son de color: nunca teñirlos
         }
-        Rotulo { texto: icono.fuera ? "Suelta para quitarla" : icono.nombre
+        Rotulo { texto: icono.fuera ? T.t("Suelta para quitarla") : icono.nombre
                  visible: (icono.encima && icono.nombre !== "" && v.foco < 0.5 && !icono.arrastra && !v.menuApp) || icono.fuera }
         Rectangle {   // el punto de luz de las apps abiertas, del color de su icono
             visible: icono.abierta

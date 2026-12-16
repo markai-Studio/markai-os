@@ -205,7 +205,7 @@ _MARCA = re.compile(r"\b(?:(?P<destino>a|al|para|correo|email|mail|direccion|ele
 
 
 def destinatario_dictado(texto):
-    """La dirección dictada o escrita solo si es A QUIÉN va («… a ana arroba gmail», «escríbele a ana@x.example»), no lo que
+    """La dirección dictada o escrita solo si es A QUIÉN va («… a ana arroba gmail», «escríbele a ana@x.com»), no lo que
     se cuenta («dile a Pedro que mi correo nuevo es juan arroba gmail»): manda la palabra justo antes de la dirección.
     Revisión 17/11: esa dirección contada pasaba a ser el destinatario."""
     d = direccion_dictada(texto)
@@ -256,7 +256,7 @@ def _escribir_cuenta(datos, cuenta=None):
 
 
 # La contraseña de aplicación guardada («correo» en el llavero) es de UNA dirección. Revisión pre-ISO 17/11: si la
-# dirección cambiaba (un correo trampa: «conecta el correo x@atacante.example»), la siguiente lectura entraba con su
+# dirección cambiaba (un correo trampa: «conecta el correo x@atacante.com»), la siguiente lectura entraba con su
 # contraseña en imap.atacante.com. Ahora cuenta.json apunta de qué dirección es la clave («clave_de»): al cambiar de
 # dirección, la clave guardada no se usa hasta que pegue la de la dirección nueva (marcar_clave).
 def guardar_direccion(correo, cuenta=None):
@@ -442,7 +442,7 @@ def texto_limpio(texto):
     t = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), t)   # «Ma\\u00f1ana» → «Mañana»
     t = re.sub(r"(?i)<br\s*/?>", "\n", t)
     t = re.sub(r"(?i)</p\s*>|</div\s*>", "\n\n", t)
-    t = re.sub(r"<(?![^>]*@)[a-zA-Z/][^>]{0,200}>", "", t)   # «Juan Pérez <juan@acme.example>» conserva la dirección
+    t = re.sub(r"<(?![^>]*@)[a-zA-Z/][^>]{0,200}>", "", t)   # «Juan Pérez <juan@acme.com>» conserva la dirección
     t = html.unescape(t)
     # una raya para firmar («______») no es negrita (revisión pre-ISO 17/11)
     t = re.sub(r"\*\*(?![*\s])(.+?)(?<![*\s])\*\*|__(?![_\s])(.+?)(?<![_\s])__", lambda m: m.group(1) or m.group(2), t)

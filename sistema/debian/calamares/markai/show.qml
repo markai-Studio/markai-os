@@ -3,6 +3,7 @@
    del kit. El texto va aparte del dibujo para poder traducirlo. */
 import QtQuick 2.15
 import calamares.slideshow 1.0
+import "Textos.js" as T
 
 Presentation {
     id: presentacion
@@ -45,17 +46,17 @@ Presentation {
 
     Diapositiva {
         dibujo: "dibujo-1.png"
-        frase: "Tu agente trabaja solo."
-        detalle: "Le escribes lo que necesitas, o se lo dictas, y lo hace. Lo básico, también sin internet."
+        frase: T.t("Tu agente trabaja solo.")
+        detalle: T.t("Le escribes lo que necesitas, o se lo dictas, y lo hace. Lo básico, también sin internet.")
     }
     Diapositiva {
         dibujo: "dibujo-2.png"
-        frase: "Solo te pregunta lo que importa."
-        detalle: "Lo delicado, como lo que cuesta dinero o sale en tu nombre, siempre lo decides tú."
+        frase: T.t("Solo te pregunta lo que importa.")
+        detalle: T.t("Lo delicado, como lo que cuesta dinero o sale en tu nombre, siempre lo decides tú.")
     }
     Diapositiva {
         dibujo: "dibujo-3.png"
-        frase: "Si algo no va: Deshacer."
-        detalle: "Todo lo que hace se puede dar marcha atrás."
+        frase: T.t("Si algo no va: Deshacer.")
+        detalle: T.t("Todo lo que hace se puede dar marcha atrás.")
     }
 }
