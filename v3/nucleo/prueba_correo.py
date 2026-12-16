@@ -196,20 +196,20 @@ class Conectar(Base):
         self.assertEqual(self.ia.pedidos, [])
 
     async def test_direccion_mal_oida_no_hace_bucle(self):
-        # Asus 14/11: «mi correo es luiscar315.com» (el oído se comió el @) → la IA decía «ya tengo tu correo» y
+        # Asus 14/11: «mi correo es ramoncar123.com» (el oído se comió el @) → la IA decía «ya tengo tu correo» y
         # luego «lee mensajes» volvía a «conecta mi correo». Ahora: se enseña lo entendido y la siguiente respuesta
         # (escrita o dictada con «arroba») conecta, sin pasar por la IA.
         cuenta = pathlib.Path(tempfile.mkdtemp()) / "cuenta.json"
         with mock.patch.object(correo, "CUENTA", cuenta):
             await self.cara.pedir("conecta mi correo")
             await self.cara.esperar(lambda m: m["tipo"] == "tarjeta")
-            await self.cara.pedir("Mi correo es luiscar315.com")
+            await self.cara.pedir("Mi correo es ramoncar123.com")
             a = await self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["clase"] == "aviso")
-            self.assertIn("luiscar315.com", a["texto"])
-            await self.cara.pedir("luis kar 315 arroba gmail punto com")
+            self.assertIn("ramoncar123.com", a["texto"])
+            await self.cara.pedir("ramon kar 123 arroba gmail punto com")
             c = await self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["clase"] == "clave")
-            self.assertIn("luiskar315@gmail.com", c["texto"])
-        self.assertEqual(json.loads(cuenta.read_text())["correo"], "luiskar315@gmail.com")
+            self.assertIn("ramonkar123@gmail.com", c["texto"])
+        self.assertEqual(json.loads(cuenta.read_text())["correo"], "ramonkar123@gmail.com")
         self.assertEqual(self.ia.pedidos, [], "nada de esto lo contesta la IA")
 
     async def test_leer_sin_correo_da_dos_caminos(self):

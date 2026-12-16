@@ -684,7 +684,7 @@ CAPS = [
       muestra={"para": "ana@correo.co", "asunto": "Hola", "texto": "Hola"}, piso=CON_VOZ),
     C("comunicar", "whatsapp", "Abrir el chat de WhatsApp con el mensaje escrito (lo envía la persona)", "whatsapp",
       "c", args=("para", "texto"), alias=("wasap", "whats", "whatsap", "wa"),
-      ejemplos=("envía un mensaje a Amores", "escríbele a Pedro por WhatsApp que llego tarde", "mándale un wasap a mi mamá"),
+      ejemplos=("envía un mensaje a Marta", "escríbele a Pedro por WhatsApp que llego tarde", "mándale un wasap a mi mamá"),
       muestra={"para": "3001234567", "texto": "Hola"}),
     # ── secretaria ──
     C("secretaria", "recordar", "Guardar algo que la persona quiere que recuerdes", "ficha", "c", args=("texto",),
@@ -770,7 +770,7 @@ CAPS = [
       muestra={"que": "nombre", "texto": "Juan Carlos"}),
     C("secretaria", "contacto", "Apuntar un contacto (nombre y celular o correo)", "ficha", "c",
       args=("nombre", "texto"), alias=("guardar_contacto", "agregar_contacto"),
-      ejemplos=("el celular de Pedro es 300 123 4567", "guarda el correo de la profe", "agrega a Amores 3001234567"),
+      ejemplos=("el celular de Pedro es 300 123 4567", "guarda el correo de la profe", "agrega a Marta 3001234567"),
       muestra={"nombre": "Pedro", "texto": "3001234567"}),
     C("secretaria", "olvidar_todo", "Borrar todo lo que sabe de la persona (va a la papelera)", "olvidar_todo", "c",
       alias=("olvidar_ficha", "borrar_todo"),

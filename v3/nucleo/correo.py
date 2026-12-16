@@ -47,8 +47,8 @@ CARPETAS_BORRADORES = ("[Gmail]/Borradores", "[Gmail]/Drafts", "Drafts", "Borrad
 
 
 def desde_voz(texto):
-    """La dirección dentro de lo que dijo o escribió, también dictada: «luis kar 315 arroba gmail punto com» →
-    «luiskar315@gmail.com». "" si no hay una dirección completa (Asus 14/11: el oído entendió «luiscar315.com» y
+    """La dirección dentro de lo que dijo o escribió, también dictada: «ramon kar 123 arroba gmail punto com» →
+    «ramonkar123@gmail.com». "" si no hay una dirección completa (Asus 14/11: el oído entendió «ramoncar123.com» y
     la IA contestó «ya tengo tu correo» sin tenerlo)."""
     t = _sin_tildes(texto or "").strip()   # «Ana Pérez arroba…» → «anaperez@…» (revisión pre-ISO 17/11)
     # solo al principio: «manda un correo a ana@… diciendo hola» no es su dirección (revisión 14/11)
@@ -64,7 +64,7 @@ def desde_voz(texto):
         # una dirección sola: nada detrás del dominio y nada que suene a orden delante («a ana», «manda…»)
         if re.search(r"\s", dominio.strip()) or set(local.split()) & _NO_DIRECCION:
             return ""
-        t = re.sub(r"\s+", "", t)   # dictado por trozos: «luis kar 315@gmail.com»
+        t = re.sub(r"\s+", "", t)   # dictado por trozos: «ramon kar 123@gmail.com»
         local, _, dominio = t.partition("@")
         if "." not in dominio and dominio in DOMINIOS:   # «juan arroba icloud» (Asus 17/11)
             t = f"{local}@{DOMINIOS[dominio]}"
@@ -75,7 +75,7 @@ _NO_DIRECCION = {"a", "al", "para", "de", "el", "la", "un", "una", "correo", "em
                  "envia", "envía", "enviale", "envíale", "escribe", "escribele", "escríbele", "responde", "contesta"}
 
 # ---------- una dirección dictada dentro de un pedido (Asus 17/11) ----------
-# Dijo «envía un correo a luiskar315, luiskar con K, arroba icloud» y el correo salió para «Luiscu…». Ahora el código
+# Dijo «envía un correo a ramonkar123, ramonkar con K, arroba icloud» y el correo salió para «Ramoncu…». Ahora el código
 # arma la dirección con lo que dijo (arroba, punto com, «con K», guion bajo, los proveedores de siempre) y, si no
 # sale entera, no se adivina: se le enseña lo entendido y se le pide escrita.
 DOMINIOS = {"gmail": "gmail.com", "icloud": "icloud.com", "hotmail": "hotmail.com", "outlook": "outlook.com",
@@ -109,7 +109,7 @@ def _sin_tildes(texto):
 
 
 def _corregir(palabra, letra):
-    """«luiscar» + «k» → «luiskar»: la letra dicha en lugar de la que se le parece (si ya la tiene, igual)."""
+    """«ramoncar» + «k» → «ramonkar»: la letra dicha en lugar de la que se le parece (si ya la tiene, igual)."""
     if letra in palabra:
         return palabra
     for parecida in _PARECIDAS.get(letra, ()):
@@ -125,7 +125,7 @@ _PEGADO = re.compile(r"\b(?:todo junto|todo pegado|junto|pegado|sin espacios?)\b
 
 
 def _parte_local(texto):
-    """«luiskar315, luiskar con k» → «luiskar315» (la pista corrige y no se repite). Revisión pre-ISO 17/11: «la señora
+    """«ramonkar123, ramonkar con k» → «ramonkar123» (la pista corrige y no se repite). Revisión pre-ISO 17/11: «la señora
     ana» → «ana»; «Ana García, ana» (comas sin «con K») → el último trozo; más de dos palabras dichas sin «junto» o
     «pegado» («sofia con s y con f») no se adivinan: "" (se pide escrita)."""
     t = _ANTES.sub("", texto)
@@ -154,7 +154,7 @@ def _parte_local(texto):
         if dicha is None:
             salida.append(trozo)
             continue
-        # «luiscar315, luiscar con K»: la pista repite el principio de otro trozo → lo corrige y no se añade
+        # «ramoncar123, ramoncar con K»: la pista repite el principio de otro trozo → lo corrige y no se añade
         otros = [j for j, h in enumerate(hechos) if j != i and h[1] is None and
                  (h[0].replace(" ", "").startswith(dicha) or h[0].replace(" ", "").startswith(buena))]
         if otros:
@@ -174,7 +174,7 @@ def _parte_local(texto):
 
 def direccion_dictada(texto):
     """La dirección de correo que dice o escribe la persona dentro de un pedido, o "" si no hay una sola entera.
-    Escrita («ana@gmail.com») o dictada: «luiskar315, luiskar con K, arroba icloud» → «luiskar315@icloud.com»,
+    Escrita («ana@gmail.com») o dictada: «ramonkar123, ramonkar con K, arroba icloud» → «ramonkar123@icloud.com»,
     «ana guion bajo pérez arroba gmail punto com» → «ana_perez@gmail.com»."""
     crudo = str(texto or "")
     escritas = {d.lower().rstrip(".") for d in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", crudo)}

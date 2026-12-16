@@ -3732,7 +3732,7 @@ async def whatsapp(args, brazo):
             quien = nombre or perfil._nombre_propio(re.sub(r"^(?:a|al)\s+", "", para, flags=re.I))
             ESPERA_WHATSAPP.clear()
             ESPERA_WHATSAPP.update(nombre=quien, texto=texto, hasta=time.monotonic() + 300)
-            # Asus 17/11: «envía un mensaje a Amores» → pedía el número una y otra vez. WhatsApp no deja ver sus
+            # Asus 17/11: «envía un mensaje a Marta» → pedía el número una y otra vez. WhatsApp no deja ver sus
             # contactos: se dice una vez, claro, y se ofrecen los dos caminos
             return Resultado(f"WhatsApp no me deja ver tus contactos. Dime el celular de {quien} y lo guardo para la "
                              "próxima, o di «ábrelo» y te abro WhatsApp para que elijas el chat tú.", ok=False,

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Asus 17/11 (equipo real, Groq para oír y pensar): tres cosas que fallaron.
 
-1. Correo dictado: «envía un correo a luiskar315, luiskar con K, arroba icloud» salió para «Luiscu…» y la IA dijo
+1. Correo dictado: «envía un correo a ramonkar123, ramonkar con K, arroba icloud» salió para «Ramoncu…» y la IA dijo
    «el asunto no lo puedo escuchar»; al escribirlo entero con la dirección buena, volvió el borrador viejo.
-2. WhatsApp: «envía un mensaje a Amores» → pedía el número una y otra vez, también tras «hazlo desde WhatsApp».
+2. WhatsApp: «envía un mensaje a Marta» → pedía el número una y otra vez, también tras «hazlo desde WhatsApp».
 3. Carpetas en inglés (Downloads, Documents…) en el sistema instalado: el agente tiene que servir con las dos.
 """
 import asyncio
@@ -34,18 +34,18 @@ def limpiar_ficha():
 # ───────────────────────── 1. la dirección dictada ─────────────────────────
 class DireccionDictada(unittest.TestCase):
     def test_la_frase_del_asus(self):
-        for dicho in ("envía un correo a luiskar315, luiskar con K, arroba icloud",
-                      "Envía un correo a Luiscar315, Luiscar con K, arroba iCloud.",   # el oído oyó «c»: la K manda
-                      "envía un correo a luiskar315 arroba icloud punto com"):
-            self.assertEqual(correo.direccion_dictada(dicho), "luiskar315@icloud.com", dicho)
+        for dicho in ("envía un correo a ramonkar123, ramonkar con K, arroba icloud",
+                      "Envía un correo a Ramoncar123, Ramoncar con K, arroba iCloud.",   # el oído oyó «c»: la K manda
+                      "envía un correo a ramonkar123 arroba icloud punto com"):
+            self.assertEqual(correo.direccion_dictada(dicho), "ramonkar123@icloud.com", dicho)
 
     def test_piezas_dictadas(self):
         casos = {
             "mándale un correo a ana guion bajo pérez arroba gmail punto com diciendo hola": "ana_perez@gmail.com",
             "escríbele a pedro punto gomez arroba hotmail y dile que llego tarde": "pedro.gomez@hotmail.com",
-            "manda un correo a luis kar tres uno cinco arroba g mail": "luiskar315@gmail.com",
+            "manda un correo a ramon kar uno dos tres arroba g mail": "ramonkar123@gmail.com",
             "envíale un correo a luisa arroba outlook punto com que mañana no voy": "luisa@outlook.com",
-            "envíalo a luiskar315@icloud.com y dile de forma formal que no puedo asistir": "luiskar315@icloud.com",
+            "envíalo a ramonkar123@icloud.com y dile de forma formal que no puedo asistir": "ramonkar123@icloud.com",
             "manda un correo a vale con be larga arroba yahoo": "bale@yahoo.com",
         }
         for dicho, esperado in casos.items():
@@ -59,7 +59,7 @@ class DireccionDictada(unittest.TestCase):
 
     def test_mi_correo_es_con_proveedor_a_secas(self):
         self.assertEqual(correo.desde_voz("mi correo es juan arroba icloud"), "juan@icloud.com")
-        self.assertEqual(correo.desde_voz("luis kar 315 arroba gmail punto com"), "luiskar315@gmail.com")
+        self.assertEqual(correo.desde_voz("ramon kar 123 arroba gmail punto com"), "ramonkar123@gmail.com")
 
     def test_asunto_sacado_del_mensaje(self):
         self.assertEqual(correo.asunto_de("Hola Ana, llego tarde."), "Llego tarde")
@@ -101,26 +101,26 @@ class CorreoEnElAgente(Base):
         return self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["clase"] == "pregunta")
 
     async def test_dictada_manda_sobre_lo_que_adivina_la_ia(self):
-        # la IA entendió «Luiscu…» y no puso asunto: va a la dirección armada con sus palabras, con un asunto sacado
+        # la IA entendió «Ramoncu…» y no puso asunto: va a la dirección armada con sus palabras, con un asunto sacado
         # del mensaje, y nada sale antes del «sí»
-        self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "luiscu315@icloud.com", "asunto": "",
+        self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "ramoncu123@icloud.com", "asunto": "",
                                                    "texto": "No puedo ir mañana."}), "ok"]
-        await self.cara.pedir("envía un correo a luiskar315, luiskar con K, arroba icloud diciendo que no puedo ir "
+        await self.cara.pedir("envía un correo a ramonkar123, ramonkar con K, arroba icloud diciendo que no puedo ir "
                               "mañana", origen="voz")
         p = await self.pregunta()
-        self.assertIn("luiskar315@icloud.com", p["texto"])
+        self.assertIn("ramonkar123@icloud.com", p["texto"])
         detalle = " ".join(p.get("detalle") or [])
         self.assertIn("Asunto: No puedo ir mañana", detalle)
         self.assertNotIn("no estaba en tu pedido", detalle)
-        self.assertNotIn("luiscu", json.dumps(self.cara.recibido).lower())
+        self.assertNotIn("ramoncu", json.dumps(self.cara.recibido).lower())
         # a la IA le llegó la dirección buena y que el asunto lo escribe ella
         nota = self.ia.pedidos[0]["cuerpo"]["messages"][-1]["content"]
-        self.assertIn("La dirección del correo es luiskar315@icloud.com", nota)
+        self.assertIn("La dirección del correo es ramonkar123@icloud.com", nota)
         self.assertIn("nunca digas que no lo oíste", nota)
         self.assertEqual(SmtpFalso.enviados, [])
         await self.cara.mandar({"tipo": "toque", "accion": "si", "id": p["id"]})
         await self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["clase"] == "hecho")
-        self.assertEqual(SmtpFalso.enviados[0]["To"], "luiskar315@icloud.com")
+        self.assertEqual(SmtpFalso.enviados[0]["To"], "ramonkar123@icloud.com")
         self.assertEqual(SmtpFalso.enviados[0]["Subject"], "No puedo ir mañana")
 
     async def test_direccion_inventada_no_se_pregunta_se_pide(self):
@@ -160,11 +160,11 @@ class CorreoEnElAgente(Base):
         # lo escribe de nuevo, entero; la IA repite la dirección vieja: manda lo que escribió la persona
         self.ia.guion = [herramienta("comunicar", {"accion": "enviar", "para": "ana@ejemplo.co", "asunto": "",
                                                    "texto": "Estimado: le informo que no podré asistir mañana."}), "ok"]
-        await self.cara.pedir("envíalo a luiskar315@icloud.com y dile de forma formal que no puedo asistir el día de "
+        await self.cara.pedir("envíalo a ramonkar123@icloud.com y dile de forma formal que no puedo asistir el día de "
                               "mañana")
         nueva = await self.pregunta()
         self.assertNotEqual(nueva["id"], vieja["id"])
-        self.assertIn("luiskar315@icloud.com", nueva["texto"])
+        self.assertIn("ramonkar123@icloud.com", nueva["texto"])
         self.assertTrue([m for m in self.cara.recibido if m.get("id") == vieja["id"] and m.get("clase") == "aviso"],
                         "la tarjeta vieja deja de ofrecer «Sí»")
         await self.cara.mandar({"tipo": "toque", "accion": "si", "id": vieja["id"]})
@@ -172,7 +172,7 @@ class CorreoEnElAgente(Base):
         self.assertEqual(SmtpFalso.enviados, [], "el «Sí» de la vieja ya no hace nada")
         await self.cara.mandar({"tipo": "toque", "accion": "si", "id": nueva["id"]})
         await self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["clase"] == "hecho")
-        self.assertEqual([m["To"] for m in SmtpFalso.enviados], ["luiskar315@icloud.com"])
+        self.assertEqual([m["To"] for m in SmtpFalso.enviados], ["ramonkar123@icloud.com"])
 
     async def test_contacto_suyo_sigue_valiendo(self):
         perfil.contacto("Pedro", "pedro@acme.co")
@@ -194,7 +194,7 @@ class WhatsAppHerramienta(unittest.TestCase):
 
     def test_sin_numero_lo_dice_una_vez_y_ofrece_abrir(self):
         b = BrazoFalso()
-        r = asyncio.run(herramientas.ejecutar("comunicar", "whatsapp", {"para": "Amores", "texto": "Hola"}, b))
+        r = asyncio.run(herramientas.ejecutar("comunicar", "whatsapp", {"para": "Marta", "texto": "Hola"}, b))
         self.assertFalse(r.ok)
         self.assertEqual(r.motivo, "whatsapp_sin_numero")
         self.assertIn("WhatsApp no me deja ver tus contactos", r.texto)
@@ -204,13 +204,13 @@ class WhatsAppHerramienta(unittest.TestCase):
         r = asyncio.run(herramientas.ejecutar("comunicar", "whatsapp", {"para": ""}, b))
         self.assertTrue(r.ok, r.texto)
         self.assertEqual(b.llamadas[-1][1], {"url": "https://wa.me/?text=Hola"})
-        self.assertIn("elige el chat de Amores", r.texto)
+        self.assertIn("elige el chat de Marta", r.texto)
         self.assertIn("yo no lo envío", r.texto)
 
     def test_con_su_contacto_abre_el_chat(self):
-        perfil.contacto("Amores", "300 123 4567")
+        perfil.contacto("Marta", "300 123 4567")
         b = BrazoFalso()
-        r = asyncio.run(herramientas.ejecutar("comunicar", "whatsapp", {"para": "amores", "texto": "Te quiero"}, b))
+        r = asyncio.run(herramientas.ejecutar("comunicar", "whatsapp", {"para": "marta", "texto": "Te quiero"}, b))
         self.assertTrue(r.ok, r.texto)
         self.assertEqual(b.llamadas[-1][1]["url"], "https://wa.me/573001234567?text=Te%20quiero")
 
@@ -231,32 +231,32 @@ class WhatsAppEnElAgente(Base):
         return self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["clase"] == "hecho")
 
     async def test_ofrece_y_abrelo_abre_whatsapp(self):
-        await self.cara.pedir("escríbele a Amores por WhatsApp que llego tarde")
+        await self.cara.pedir("escríbele a Marta por WhatsApp que llego tarde")
         m = await self.aviso()
         self.assertIn("WhatsApp no me deja ver tus contactos", m["texto"])
         self.assertEqual(self.brazo.hechas("web.abrir"), [])
         await self.cara.pedir("hazlo desde WhatsApp")
         h = await self.hecho()
-        self.assertIn("elige el chat de Amores", h["texto"])
+        self.assertIn("elige el chat de Marta", h["texto"])
         self.assertEqual(self.brazo.hechas("web.abrir")[-1][1], {"url": "https://wa.me/?text=Llego%20tarde"})
         self.assertEqual(self.ia.pedidos, [], "sin IA")
 
     async def test_le_da_el_numero_y_lo_guarda(self):
-        await self.cara.pedir("escríbele a Amores por WhatsApp que llego tarde")
+        await self.cara.pedir("escríbele a Marta por WhatsApp que llego tarde")
         await self.aviso()
         await self.cara.pedir("300 123 4567")
         h = await self.hecho()
-        self.assertIn("Me apunto el celular de Amores", h["texto"])
+        self.assertIn("Me apunto el celular de Marta", h["texto"])
         self.assertEqual(self.brazo.hechas("web.abrir")[-1][1]["url"], "https://wa.me/573001234567?text=Llego%20tarde")
-        self.assertEqual(perfil.buscar_contacto("Amores")[1]["celular"], "300 123 4567")
+        self.assertEqual(perfil.buscar_contacto("Marta")[1]["celular"], "300 123 4567")
         self.assertEqual(self.ia.pedidos, [])
 
     async def test_por_la_ia_el_aviso_es_el_de_siempre(self):
-        # «envía un mensaje a Amores»: la IA usa WhatsApp con su nombre; lo que se dice es el aviso tal cual, no
+        # «envía un mensaje a Marta»: la IA usa WhatsApp con su nombre; lo que se dice es el aviso tal cual, no
         # «dame el número» de la IA
-        self.ia.guion = [herramienta("comunicar", {"accion": "whatsapp", "para": "Amores", "texto": "Hola"}),
+        self.ia.guion = [herramienta("comunicar", {"accion": "whatsapp", "para": "Marta", "texto": "Hola"}),
                          "Dame su número de teléfono."]
-        await self.cara.pedir("envía un mensaje a Amores")
+        await self.cara.pedir("envía un mensaje a Marta")
         m = await self.aviso()
         self.assertIn("WhatsApp no me deja ver tus contactos", m["texto"])
         self.assertNotIn("Dame su número", json.dumps(self.cara.recibido, ensure_ascii=False))

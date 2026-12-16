@@ -100,7 +100,7 @@ class DireccionPorPedido(ConPregunta):
     async def test_envialo_o_mandalo_con_la_direccion_completan(self):
         for texto, d in (("envíalo a pedro arroba gmail punto com", "pedro@gmail.com"),
                          ("mándalo a ana@x.com", "ana@x.com"), ("ana@x.com", "ana@x.com"),
-                         ("luiskar315, luiskar con K, arroba icloud", "luiskar315@icloud.com"),
+                         ("ramonkar123, ramonkar con K, arroba icloud", "ramonkar123@icloud.com"),
                          ("es ana arroba gmail punto com", "ana@gmail.com")):
             with self.subTest(texto=texto):
                 self.esperando()

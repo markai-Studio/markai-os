@@ -212,8 +212,8 @@ class DireccionDictada(unittest.TestCase):
     def test_con_comas_el_ultimo_trozo(self):
         self.assertEqual(correo.direccion_dictada("manda un correo a Ana García, ana arroba gmail punto com"),
                          "ana@gmail.com")
-        self.assertEqual(correo.direccion_dictada("envía un correo a luiskar315, luiskar con K, arroba icloud"),
-                         "luiskar315@icloud.com")
+        self.assertEqual(correo.direccion_dictada("envía un correo a ramonkar123, ramonkar con K, arroba icloud"),
+                         "ramonkar123@icloud.com")
 
     def test_muchas_palabras_pegadas_se_preguntan(self):
         self.assertEqual(correo.direccion_dictada("manda un correo a sofia con s y con f arroba gmail"), "")

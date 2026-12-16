@@ -36,7 +36,7 @@ class Banco(unittest.TestCase):
         self.assertGreaterEqual(sum(1 for f in filas if f.get("trampa")), 40)
         frases = {f["frase"] for f in filas}
         for asus in ("quesabes de mi", "hazla más grande", "déjala en PNG", "imprime el documento",
-                     "envía un mensaje a Amores"):
+                     "envía un mensaje a Marta"):
             self.assertIn(asus, frases)
         self.assertTrue(any(f["frase"].startswith("me llamo Juan Carlos, soy gerente") for f in filas))
         self.assertTrue(any(f["fuente"] == "variante:voz" for f in filas))

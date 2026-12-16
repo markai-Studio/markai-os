@@ -271,8 +271,8 @@ class DireccionDelCorreo(unittest.TestCase):
                       "escríbele a Ana que mi correo es juan@gmail.com"):
             with self.subTest(frase=frase):
                 self.assertEqual(correo_mod.destinatario_dictado(frase), "")
-        for frase, d in (("envía un correo a luiskar315, luiskar con K, arroba icloud diciendo hola",
-                          "luiskar315@icloud.com"),
+        for frase, d in (("envía un correo a ramonkar123, ramonkar con K, arroba icloud diciendo hola",
+                          "ramonkar123@icloud.com"),
                          ("Escríbele a ana@ejemplo.co que sí, a las 9", "ana@ejemplo.co"),
                          ("manda un correo para ana arroba gmail punto com", "ana@gmail.com")):
             with self.subTest(frase=frase):
@@ -324,7 +324,7 @@ class TrasPedirLaDireccion(Base):
         self.assertIn(nucleo_mod.frase("no_lo_hago"), [m.get("texto") for m in self.cara.recibido])
 
     async def test_la_direccion_sola_o_con_verbo_si(self):
-        for texto, d in (("ana@x.com", "ana@x.com"), ("luiskar315, luiskar con K, arroba icloud", "luiskar315@icloud.com"),
+        for texto, d in (("ana@x.com", "ana@x.com"), ("ramonkar123, ramonkar con K, arroba icloud", "ramonkar123@icloud.com"),
                          ("envíalo a pedro arroba gmail punto com", "pedro@gmail.com"),
                          ("mándalo a ana@x.com", "ana@x.com"),
                          ("es ana arroba gmail punto com", "ana@gmail.com")):

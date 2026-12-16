@@ -322,7 +322,7 @@ def si_o_no(normal):
     if m and m.end() < len(normal) and _CON_NO.fullmatch(normal[m.end():]):
         return "no"
     return None
-# Lo que se parece a una dirección de correo mal entendida («luiscar315.com», «juan arroba gmail»)
+# Lo que se parece a una dirección de correo mal entendida («ramoncar123.com», «juan arroba gmail»)
 PARECE_CORREO = re.compile(r"@|\barroba\b|\.(?:com|co|net|org|es)\b|\bpunto com\b|\bmi correo\b|\bgmail\b|\bhotmail\b|\boutlook\b")
 # Un pedido de correo («envíale un correo a…», «mándalo a ana@…»): un verbo de enviar o escribir y algo de correo
 ORDEN_CORREO = re.compile(r"\b(?:envia|envie|manda|mande|escribe|escribele|responde|contesta|reenvia)\w*\b.*"
@@ -2981,7 +2981,7 @@ class Nucleo:
                 if d:
                     r = ("hacer", "comunicar", sin_destino["accion"], {**sin_destino["args"], "para": d})
         # Tras «¿cuál es tu correo?», la respuesta va al correo y no a la IA (Asus 14/11: dijo «mi correo es
-        # luiscar315.com», la IA contestó «ya tengo tu correo» sin tenerlo y luego volvía a pedirlo: un bucle)
+        # ramoncar123.com», la IA contestó «ya tengo tu correo» sin tenerlo y luego volvía a pedirlo: un bucle)
         espera, self.esperando_correo = (None, self.esperando_correo) if en_rutina else (self.esperando_correo, None)
         if espera and time.monotonic() < espera and (not r or r[0] == "conectar_correo"):
             d = correo_mod.desde_voz(texto)
@@ -3088,7 +3088,7 @@ class Nucleo:
             return await self._pedir_correo(r[1], id_t)
         if r and r[0] == "hacer":
             # sin IA: lo entendió el código de las palabras de la persona (la ficha lo tiene en cuenta)
-            # r[4], si lo hay: lo que la persona dijo antes y completa este pedido («escríbele a Amores…» + el número)
+            # r[4], si lo hay: lo que la persona dijo antes y completa este pedido («escríbele a Marta…» + el número)
             tarea = f"{r[4]} · {texto}" if len(r) > 4 else texto
             clase, respuesta = await self._accion(r[1], r[2], r[3], tarea, id_t, progreso=True, sin_ia=True)
             completa = re.sub(r"<<[^>]*>>\n?", "", respuesta).strip()  # las marcas de «datos de fuera» son para el modelo
@@ -6012,7 +6012,7 @@ class Nucleo:
         return args
 
     def _destino_correo(self, accion, args, tarea, id_t):
-        """Asus 17/11: dictó «luiskar315, luiskar con K, arroba icloud» y el correo iba a «Luiscu…». A quién va un
+        """Asus 17/11: dictó «ramonkar123, ramonkar con K, arroba icloud» y el correo iba a «Ramoncu…». A quién va un
         correo sale de lo que dijo o escribió la persona, nunca de lo que adivina la IA: la dirección que se arma con
         sus palabras manda; si la de la IA no sale de ellas (ni de sus contactos), no se pregunta «¿lo envío?": se le
         enseña lo entendido y se le pide escrita. Sin asunto, uno corto sacado del mensaje. None si todo bien; si no,

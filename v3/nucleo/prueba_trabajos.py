@@ -734,7 +734,7 @@ class RevisionCorreo(unittest.TestCase):
         import correo
         self.assertEqual(correo.desde_voz("manda un correo a ana@gmail.com diciendo hola"), "")
         self.assertEqual(correo.desde_voz("a ana@gmail.com"), "")
-        self.assertEqual(correo.desde_voz("mi correo es luis kar 315 arroba gmail punto com"), "luiskar315@gmail.com")
+        self.assertEqual(correo.desde_voz("mi correo es ramon kar 123 arroba gmail punto com"), "ramonkar123@gmail.com")
         self.assertEqual(correo.desde_voz("sí, juan arroba hotmail punto com"), "juan@hotmail.com")
         self.assertIsNone(rapido.buscar("mi correo es muy lento"))
         self.assertEqual(rapido.buscar("mi correo es ana@gmail.com"), ("conectar_correo", "ana@gmail.com"))
