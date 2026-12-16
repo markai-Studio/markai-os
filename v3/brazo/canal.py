@@ -73,6 +73,10 @@ class Rechazo(Exception):
 
 
 # ---------- la configuración y las versiones ----------
+# 07/12: las actualizaciones se bajan sin decir «Mozilla». A un navegador SourceForge le da su página «tu descarga
+# empezará pronto» (HTML) en vez del archivo; a un programa, la redirección https al espejo con el archivo.
+AGENTE = "MarkaiOS/3 (actualizaciones)"
+
 def url_https(url):
     """¿Es una URL https limpia (con nombre de servidor, sin usuario ni contraseña, sin espacios)?"""
     if not isinstance(url, str) or not url or len(url) > 1000 or any(ord(c) <= 32 or ord(c) == 127 for c in url):

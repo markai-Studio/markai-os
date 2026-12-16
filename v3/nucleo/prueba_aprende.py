@@ -234,7 +234,7 @@ class Corregir(Aparte, unittest.TestCase):
                 self.assertFalse(aprende.preparar_alias(dicho, es)["ok"])
 
     def test_un_correo_o_telefono_pide_su_si(self):
-        for es in ("jefe@empresa.example", "jefe arroba empresa punto com", "300 123 4567"):
+        for es in ("jefe@empresa.com", "jefe arroba empresa punto com", "300 123 4567"):
             with self.subTest(es=es):
                 p = aprende.preparar_alias("mi jefe", es)
                 self.assertTrue(p["ok"] and p["destino"], p)
@@ -518,9 +518,9 @@ class EnElNucleo(Aparte, BaseFase1):
         self.assertEqual(self.ia.pedidos, [], "sin IA")
 
     async def test_alias_con_correo_pide_si(self):
-        await self.cara.pedir("cuando digo mi jefe me refiero a jefe@empresa.example")
+        await self.cara.pedir("cuando digo mi jefe me refiero a jefe@empresa.com")
         p = await self.ver("pregunta")
-        self.assertIn("jefe@empresa.example", p["texto"])
+        self.assertIn("jefe@empresa.com", p["texto"])
         self.assertEqual(aprende._leido()["alias"], {}, "nada antes del «sí»")
         await self.cara.mandar({"tipo": "toque", "accion": "si", "id": p["id"]})
         await self.cara.esperar(lambda m: m["tipo"] == "tarjeta" and m["id"] == p["id"] and m["clase"] == "hecho")

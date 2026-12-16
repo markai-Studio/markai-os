@@ -1268,7 +1268,7 @@ class Brazo:
             puesta = canal.instalada(self.sistema.archivo(canal.INSTALADA))
 
             def bajar(url, destino, tope):
-                return self.sistema.bajar(url, destino, tope, espera=1800)
+                return self.sistema.bajar(url, destino, tope, espera=1800, agente=canal.AGENTE)
             try:
                 m = canal.buscar(base, carpeta, bajar, lambda argv: self._correr(*argv)[0], canal.LLAVES, puesta,
                                  visto.get("fecha", 0))

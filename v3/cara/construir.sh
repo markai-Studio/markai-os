@@ -28,7 +28,7 @@ strip "$SAL/$NOMBRE"
 # La interfaz va junto al programa (qml/); el líquido de la esfera se compila a .qsb.
 if [ "$SAL" != "$AQUI" ]; then
   mkdir -p "$SAL/qml/protectores"
-  cp "$AQUI"/qml/*.qml "$AQUI"/qml/*.frag "$SAL/qml/"
+  cp "$AQUI"/qml/*.qml "$AQUI"/qml/*.js "$AQUI"/qml/*.frag "$SAL/qml/"
   cp "$AQUI"/qml/protectores/* "$SAL/qml/protectores/"   # los vídeos e imágenes de los protectores (JC 22/11)
 fi
 "$QSB" --glsl "100 es,120,150" -o "$SAL/qml/esfera.frag.qsb" "$AQUI/qml/esfera.frag"

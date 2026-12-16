@@ -8,6 +8,7 @@
 // la esfera sin shader. Tras «maximo» minutos (Reposo.qml) se queda quieto: cero cuadros.
 // Medir en el equipo: python3 /usr/lib/markai/v3/nucleo/reposo.py --probar 60  y, a la vez, bash medir.sh (cara).
 import QtQuick
+import "Textos.js" as T
 
 Item {
     id: p
@@ -58,7 +59,9 @@ Item {
         const h = Qt.formatTime(ahora, "h:mm")
         if (h === hora) return
         hora = h
-        dia = ahora.toLocaleDateString(Qt.locale("es_CO"), "dddd, d 'de' MMMM")
+        dia = T.idioma === "en" ? ahora.toLocaleDateString(Qt.locale("en_US"), "dddd, MMMM d")
+            : T.idioma === "it" ? ahora.toLocaleDateString(Qt.locale("it_IT"), "dddd d MMMM")
+                                : ahora.toLocaleDateString(Qt.locale("es_CO"), "dddd, d 'de' MMMM")
         corrido = (corrido + 1) % 8
     }
     Column {

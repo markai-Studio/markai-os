@@ -12,6 +12,7 @@
 // solo existe mientras está abierta (Cara.qml la descarga al cerrarla). Colores: los de Tema.qml.
 import QtQuick
 import QtQuick.Window
+import "Textos.js" as T
 
 Window {
     id: w
@@ -28,7 +29,7 @@ Window {
         for (let i = 0; i < filas.length; i++) if (filas[i].marcada) { lista.positionViewAtIndex(i, ListView.Center); break }
     }
 
-    title: "Aplicaciones"
+    title: T.t("Aplicaciones")
     width: 620
     height: 520
     minimumWidth: 480
@@ -60,7 +61,7 @@ Window {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 24 }
             spacing: 6
             Text {
-                text: "Aplicaciones"
+                text: T.t("Aplicaciones")
                 color: tema.fuerte
                 font.pixelSize: w.px(22)
                 font.weight: Font.DemiBold
@@ -78,7 +79,7 @@ Window {
             }
             Text {
                 width: parent.width
-                text: "Las que instalaste. Markai te pregunta antes de desinstalar; también puedes decírselo: «desinstala…»."
+                text: T.t("Las que instalaste. Markai te pregunta antes de desinstalar; también puedes decírselo: «desinstala…».")
                 color: tema.secundario
                 font.pixelSize: w.px(14)
                 wrapMode: Text.WordWrap
@@ -88,7 +89,7 @@ Window {
         Text {   // sin nada instalado
             visible: w.filas.length === 0
             anchors { left: parent.left; right: parent.right; top: cabeza.bottom; margins: 24; topMargin: 40 }
-            text: "Aún no has instalado ninguna aplicación. Pídeselo a Markai: «instala GIMP»."
+            text: T.t("Aún no has instalado ninguna aplicación. Pídeselo a Markai: «instala GIMP».")
             color: tema.secundario
             font.pixelSize: w.px(15)
             wrapMode: Text.WordWrap
@@ -136,7 +137,7 @@ Window {
                     Text {
                         width: parent.width
                         visible: !fila.modelData.quitar
-                        text: "Instalada solo en tu cuenta: Markai aún no la desinstala."
+                        text: T.t("Instalada solo en tu cuenta: Markai aún no la desinstala.")
                         color: tema.secundario
                         font.pixelSize: w.px(13)
                         elide: Text.ElideRight
@@ -152,7 +153,7 @@ Window {
                     border.color: activeFocus ? tema.acento : tema.filo
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
-                    Accessible.name: "Desinstalar " + fila.modelData.nombre
+                    Accessible.name: T.t("Desinstalar ") + fila.modelData.nombre
                     Accessible.onPressAction: boton.lanzar()
                     function lanzar() { if (!fila.pedida) w.quitar(fila.modelData.id) }
                     Keys.onReturnPressed: lanzar()
@@ -160,7 +161,7 @@ Window {
                     Text {
                         id: textoBoton
                         anchors.centerIn: parent
-                        text: fila.pedida ? "Mira la barra…" : "Desinstalar"
+                        text: fila.pedida ? T.t("Mira la barra…") : T.t("Desinstalar")
                         color: fila.pedida ? tema.secundario : tema.sobreLleno
                         font.pixelSize: w.px(14)
                         font.weight: Font.DemiBold

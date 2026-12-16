@@ -45,7 +45,14 @@ TROZO_S = 0.035            # cada trozo que se escribe: 35 ms (y un `voz.nivel` 
 ADELANTO = 0.10            # lo que se escribe por delante de lo que suena (lo que tarda en callar, como mucho)
 CIERRE = 2.0               # segundos de silencio tras los que se cierra el flujo de PipeWire
 ATASCO = 2.0               # si la salida de sonido no acepta audio en este tiempo, está atascada
-GRABADAS = pathlib.Path(os.environ.get("MARKAI_VOZ_GRABADAS", AQUI / "grabadas"))
+# Idioma de la voz (rama idioma-en, 14/12): el mismo que el de los textos (MARKAI_IDIOMA o LANG; español si no).
+IDIOMA = (os.environ.get("MARKAI_IDIOMA") or os.environ.get("LANG") or "es")[:2].lower()
+IDIOMA = IDIOMA if IDIOMA in ("es", "en", "it") else "es"   # LANG=C.UTF-8 y similares: español
+# Voz de Kokoro por idioma: (voz, idioma de la pronunciación). Lo que no esté aquí, en español.
+VOCES = {"es": ("ef_dora", "es-419"), "en": ("af_heart", "en-us"), "it": ("if_sara", "it")}
+# Las frases pregrabadas del español en grabadas/; las de otro idioma en grabadas/<código>/ (si faltan, en vivo).
+GRABADAS = pathlib.Path(os.environ.get("MARKAI_VOZ_GRABADAS",
+                                       AQUI / "grabadas" if IDIOMA == "es" else AQUI / "grabadas" / IDIOMA))
 VOZ = pathlib.Path(os.environ.get("MARKAI_VOZ_DIR", "/usr/lib/markai/voz"))
 
 
@@ -87,8 +94,9 @@ class Kokoro:
         o.add_session_config_entry("session.intra_op.allow_spinning", "0")
         sesion = onnxruntime.InferenceSession(modelo, sess_options=o, providers=["CPUExecutionProvider"])
         self.k = K.from_session(sesion, voces)
-        self.voz = voz or os.environ.get("MARKAI_VOZ", "ef_dora")
-        self.idioma = idioma or os.environ.get("MARKAI_VOZ_IDIOMA", "es-419")
+        de_serie = VOCES.get(IDIOMA, VOCES["es"])
+        self.voz = voz or os.environ.get("MARKAI_VOZ", de_serie[0])
+        self.idioma = idioma or os.environ.get("MARKAI_VOZ_IDIOMA", de_serie[1])
         self.velocidad, self.frecuencia = velocidad, 24000
 
     def sintetizar(self, texto):
@@ -106,7 +114,7 @@ class Supertonic:
         self.frecuencia, self.velocidad = self.tts.sample_rate, velocidad
 
     def sintetizar(self, texto):
-        audio, _ = self.tts.synthesize(texto, voice_style=self.estilo, lang="es", speed=self.velocidad)
+        audio, _ = self.tts.synthesize(texto, voice_style=self.estilo, lang=IDIOMA if IDIOMA in ("es", "en") else "es", speed=self.velocidad)
         return np.asarray(audio, dtype=np.float32).ravel()
 
 

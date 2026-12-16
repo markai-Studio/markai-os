@@ -160,7 +160,7 @@ class NombresInventados(ConServidores):
     async def test_communicar_dentro_del_stream_se_rescata(self):
         q = self.ia()
         q.guion = ["errorsse:" + json.dumps(_error_groq("communicar", json.dumps(
-            {"name": "communicar", "arguments": {"accion": "whatsapp", "para": "Marta", "texto": "ya voy"}})))]
+            {"name": "communicar", "arguments": {"accion": "whatsapp", "para": "Amores", "texto": "ya voy"}})))]
         eventos = await self.pedir(Puente([_groq(q)], leer_llave=llaves), lista=self.lista)
         llamadas = [e[1] for e in eventos if e[0] == "llamada"]
         self.assertEqual(len(llamadas), 1)

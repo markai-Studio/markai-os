@@ -55,8 +55,23 @@ def poner_hora():
         pass
 
 
+def _idioma():
+    """Idioma de la sesión: «es», «en» o «it». Por el «locales=» del menú de arranque (/proc/cmdline); sin él, por LANG. Español si no."""
+    try:
+        m = re.search(r"(?:^|\s)locales=(\S+)", open("/proc/cmdline").read())
+    except OSError:
+        m = None
+    codigo = (m.group(1) if m else os.environ.get("LANG", "")).lower()
+    return "en" if codigo.startswith("en") else ("it" if codigo.startswith("it") else "es")
+
+
+def _ingles():
+    """¿Sesión en inglés?"""
+    return _idioma() == "en"
+
+
 def pretty_name():
-    return "Dejando Markai listo para ti"
+    return {"en": "Getting Markai ready for you", "it": "Preparo Markai per te"}.get(_idioma(), "Dejando Markai listo para ti")
 
 
 def hay_internet():
@@ -247,6 +262,60 @@ def espanol_del_pais(raiz, conf):
     archivo.write_text(re.sub(r'(?m)^LANG=.*$', f"LANG={pais}", texto))
 
 
+# JC 15/12 (una ISO, dos idiomas): la ISO trae las carpetas de cada persona en español (carpetas-es.sh, en /etc/skel).
+# Si el sistema queda en inglés, pasan a sus nombres en inglés: las de la persona del instalador y las de las nuevas.
+# Solo se renombra una carpeta vacía y si no existe ya la inglesa; la que no se pueda, se queda con su nombre.
+CARPETAS_EN = (("DESKTOP", "Escritorio", "Desktop"), ("DOWNLOAD", "Descargas", "Downloads"),
+               ("TEMPLATES", "Plantillas", "Templates"), ("PUBLICSHARE", "Público", "Public"),
+               ("DOCUMENTS", "Documentos", "Documents"), ("MUSIC", "Música", "Music"),
+               ("PICTURES", "Imágenes", "Pictures"), ("VIDEOS", "Vídeos", "Videos"))
+# JC 15/12: y en italiano (los nombres de la traducción oficial de xdg-user-dirs)
+CARPETAS_IT = (("DESKTOP", "Escritorio", "Scrivania"), ("DOWNLOAD", "Descargas", "Scaricati"),
+               ("TEMPLATES", "Plantillas", "Modelli"), ("PUBLICSHARE", "Público", "Pubblici"),
+               ("DOCUMENTS", "Documentos", "Documenti"), ("MUSIC", "Música", "Musica"),
+               ("PICTURES", "Imágenes", "Immagini"), ("VIDEOS", "Vídeos", "Video"))
+
+
+def carpetas_en_ingles(raiz, usuario, conf):
+    idioma = (conf.get("LANG") or "").lower()
+    if idioma.startswith("it"):
+        tabla, locale, nombre_idioma = CARPETAS_IT, "it_IT", "italiano"
+    elif idioma.startswith("en") or (not idioma and _ingles()):
+        tabla, locale, nombre_idioma = CARPETAS_EN, "en_US", "inglés"
+    else:
+        return
+    lineas = ["# Markai OS: las carpetas de siempre de esta persona (las lee xdg-user-dir y cada programa)"]
+    for clave, es, en in tabla:
+        lineas.append(f"{clave}={en}")
+    defaults = raiz / "etc/xdg/user-dirs.defaults"
+    if defaults.parent.is_dir():
+        defaults.write_text(f"# Markai OS: las carpetas de cada persona nueva, en {nombre_idioma}\n"
+                            + "\n".join(lineas[1:]) + "\n")
+    casas = [raiz / "etc/skel"] + ([raiz / "home" / usuario] if usuario else [])
+    for casa in casas:
+        if not casa.is_dir() or casa.is_symlink():
+            continue
+        dirs = [lineas[0]]
+        for clave, es, en in tabla:
+            vieja, nueva = casa / es, casa / en
+            nombre = es
+            if nueva.is_dir() and not nueva.is_symlink():
+                nombre = en
+            elif vieja.is_dir() and not vieja.is_symlink() and not any(vieja.iterdir()) and not nueva.exists():
+                vieja.rename(nueva)
+                nombre = en
+            elif not vieja.exists() and not nueva.exists():
+                nueva.mkdir()
+                nombre = en
+            dirs.append(f'XDG_{clave}_DIR="$HOME/{nombre}"')
+        config = casa / ".config"
+        if config.is_dir() and not config.is_symlink():
+            (config / "user-dirs.dirs").write_text("\n".join(dirs) + "\n")
+            (config / "user-dirs.locale").write_text(locale + "\n")
+    if usuario and (raiz / "home" / usuario).is_dir():
+        en_destino("chown", "-R", f"{usuario}:", f"/home/{usuario}")
+
+
 # Un valor de formatos de otro idioma: xx_YY… (nunca C, POSIX ni un español)
 _FORMATOS_OTRO = re.compile(r'^(LC_[A-Z_]+)=["\']?((?!es_)[a-z]{2,3}_[A-Z]{2}[^"\'\s]*)["\']?[ \t]*$', re.M)
 
@@ -338,6 +407,10 @@ def run():
         pendientes["ia"] = True
     limpiar_entrada(raiz, usuario)
     espanol_del_pais(raiz, gs.value("localeConf") or {})
+    try:
+        carpetas_en_ingles(raiz, usuario, gs.value("localeConf") or {})
+    except OSError as e:  # nunca tumba la instalación: se quedan en español
+        libcalamares.utils.debug(f"markai: carpetas sin pasar al inglés ({type(e).__name__})")
     formatos_del_idioma(raiz)   # después: con LANG ya puesto (es_CO si el país habla español)
     libcalamares.job.setprogress(0.05)
 

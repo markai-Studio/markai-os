@@ -106,7 +106,9 @@ def leer(ruta):
 
 
 def qml(nombre):
-    return leer(os.path.join(QML, nombre))
+    """El QML como lo ve una persona en español: los textos van envueltos en T.t("…") (rama idioma-en, 14/12) y
+    aquí se quitan para que las pruebas sigan mirando los textos de siempre."""
+    return re.sub(r'T\.t\(("(?:[^"\\]|\\.)*")\)', r"\1", leer(os.path.join(QML, nombre)))
 
 
 class PruebaQmlSinQt(unittest.TestCase):
@@ -397,7 +399,7 @@ class PruebaBienvenidaSinQt(unittest.TestCase):
         self.assertIn('puente.enviar({ tipo: "guia.abre" })', qml("Inicio.qml"))
         raiz = os.path.join(AQUI, "..", "..")
         lanzador = leer(os.path.join(raiz, "v3/sistema/markai-guia.desktop"))
-        self.assertIn("Name=Guía de Markai", lanzador)
+        self.assertIn("Name[es]=Guía de Markai", lanzador)
         self.assertIn("Icon=markai-guia", lanzador)
         self.assertIn("Exec=/usr/bin/python3 /usr/lib/markai/v3/sistema/guia", lanzador)
         montar = leer(os.path.join(raiz, "sistema/montar-sistema.sh"))

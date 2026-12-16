@@ -4,6 +4,7 @@
    internet. Las listas de programas viven en el paso «markai» (main.py), no aquí. */
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
+import "Textos.js" as T
 
 Rectangle {
     id: pagina
@@ -28,11 +29,11 @@ Rectangle {
     function onLeave() { enviar("uso", elegidos) }
 
     readonly property var usos: [
-        { id: "casa", nombre: "Casa", texto: "Documentos, hojas de cálculo, presentaciones y un reproductor para cualquier video." },
-        { id: "trabajo", nombre: "Trabajo y empresa", texto: "Oficina completa, correo, impresoras y escáner, carpetas compartidas, VPN y escritorio remoto." },
-        { id: "creatividad", nombre: "Creatividad", texto: "Fotos, dibujo, ilustración y edición de video." },
-        { id: "ocio", nombre: "Ocio", texto: "Libros electrónicos, juegos sencillos y todo tipo de video y música." },
-        { id: "tecnico", nombre: "Técnico", texto: "Máquinas virtuales, herramientas de red y control de versiones." }
+        { id: "casa", nombre: T.t("Casa"), texto: T.t("Documentos, hojas de cálculo, presentaciones y un reproductor para cualquier video.") },
+        { id: "trabajo", nombre: T.t("Trabajo y empresa"), texto: T.t("Oficina completa, correo, impresoras y escáner, carpetas compartidas, VPN y escritorio remoto.") },
+        { id: "creatividad", nombre: T.t("Creatividad"), texto: T.t("Fotos, dibujo, ilustración y edición de video.") },
+        { id: "ocio", nombre: T.t("Ocio"), texto: T.t("Libros electrónicos, juegos sencillos y todo tipo de video y música.") },
+        { id: "tecnico", nombre: T.t("Técnico"), texto: T.t("Máquinas virtuales, herramientas de red y control de versiones.") }
     ]
 
     ColumnLayout {
@@ -41,13 +42,13 @@ Rectangle {
         spacing: 16
 
         Text {
-            text: "¿Para qué lo vas a usar?"
+            text: T.t("¿Para qué lo vas a usar?")
             color: "#000000"; font.family: "Schibsted Grotesk"; font.pixelSize: 40; font.weight: Font.Bold; font.letterSpacing: -0.8
         }
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: "Marca lo que quieras y lo dejo instalado. Necesita internet; si ahora no hay, me lo pides después."
+            text: T.t("Marca lo que quieras y lo dejo instalado. Necesita internet; si ahora no hay, me lo pides después.")
             color: "#333333"; font.family: "Schibsted Grotesk"; font.pixelSize: 17
         }
 

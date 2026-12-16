@@ -401,7 +401,7 @@ class ClaudePorSuHost(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(claude.es_anthropic("https://API.anthropic.com./v1"))
         for url in ("https://otra.com/api.anthropic.com/v1", "https://api.anthropic.com.otra.com/v1",
                     "https://otra.com/?u=api.anthropic.com", "http://api.anthropic.com/v1", "", None,
-                    "https://user@otra.example#api.anthropic.com"):
+                    "https://user@otra.com#api.anthropic.com"):
             self.assertFalse(claude.es_anthropic(url), url)
 
     async def test_la_llave_no_sale_en_el_registro(self):

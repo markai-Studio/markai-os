@@ -348,6 +348,16 @@ class Bajar(unittest.TestCase):
         import sistema
         self.assertIsNone(sistema.bajar_https("https://web/x.run", self.destino, 100, abrir=self.abrir()))
         self.assertEqual(open(self.destino, "rb").read(), b"hola")
+        self.assertIn("Mozilla", self.pedido.get_header("User-agent"))   # de serie, como un navegador
+
+    def test_actualizaciones_sin_mozilla(self):
+        """07/12: a un «Mozilla» SourceForge le da su página HTML en vez del archivo; las actualizaciones no lo dicen."""
+        import canal
+        import sistema
+        self.assertIsNone(sistema.bajar_https("https://web/x.run", self.destino, 100, abrir=self.abrir(),
+                                              agente=canal.AGENTE))
+        self.assertNotIn("Mozilla", self.pedido.get_header("User-agent"))
+        self.assertTrue(self.pedido.get_header("User-agent").startswith("MarkaiOS/"))
         self.assertNotIn("curl", self.pedido.get_header("User-agent").lower())
 
     def test_solo_https(self):

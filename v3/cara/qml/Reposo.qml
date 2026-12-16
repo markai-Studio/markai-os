@@ -23,6 +23,7 @@
 // la barra); si esa importación no está en el equipo, Cara.qml carga esta, a pantalla completa normal.
 import QtQuick
 import QtQuick.Window
+import "Textos.js" as T
 
 Window {
     id: r
@@ -37,7 +38,7 @@ Window {
     transientParent: null      // ventana propia, no hija de la barra
     color: "#000000"
     flags: Qt.FramelessWindowHint
-    title: "Markai · reposo"
+    title: T.t("Markai · reposo")
     width: Screen.width > 0 ? Screen.width : 1366
     height: Screen.height > 0 ? Screen.height : 768
 

@@ -25,6 +25,11 @@ def leer(p):
     return pathlib.Path(p).read_text()
 
 
+def leer_es(p):
+    """El QML como lo ve una persona en español: los textos van envueltos en T.t("…") (idioma-en) y aquí se desenvuelven."""
+    return re.sub(r'T\.t\(("(?:[^"\\]|\\.)*")\)', r"\1", leer(p))
+
+
 def ayudante():
     cargador = importlib.machinery.SourceFileLoader("aplicaciones_ayudante", str(AQUI / "aplicaciones"))
     spec = importlib.util.spec_from_loader("aplicaciones_ayudante", cargador)
@@ -110,7 +115,7 @@ class Pantallas(unittest.TestCase):
         self.assertEqual(i.count("quitable: w.quitable(modelData); onDesinstalar: w.desinstalar(app)"), 3)
 
     def test_dock(self):
-        d = leer(V3 / "dock" / "qml" / "Dock.qml")
+        d = leer_es(V3 / "dock" / "qml" / "Dock.qml")
         self.assertIn('op.push({ t: "Desinstalar…", a: "desinstalar" })', d)
         self.assertIn('Qt.openUrlExternally("markai-aplicaciones:" + id)', d)
         self.assertNotIn("apps.quitar", d)            # el dock solo abre la ventana
@@ -138,7 +143,7 @@ class Envio(unittest.TestCase):
         self.assertIn(abrir.lstrip("/"), rutas)
         # el núcleo (aplicaciones.py) y la ventana van con los comodines de siempre (nucleo/*.py, cara/qml/*.qml)
         self.assertIn('install -m 644 "$C"/nucleo/*.py "$V3/nucleo/"', plantilla)
-        self.assertIn('cp "$T"/v3/cara/qml/*.qml "$C/cara/"', hacer)
+        self.assertIn('cp "$T"/v3/cara/qml/*.qml "$T"/v3/cara/qml/*.js "$C/cara/"', hacer)
 
 
 if __name__ == "__main__":

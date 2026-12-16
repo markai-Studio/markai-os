@@ -209,8 +209,8 @@ class Campos(ConCasa):
     def test_otros_valores(self):
         self.assertEqual(h.argumentos("web", {"accion": "abrir", "url": "youtube.com"})["url"], "https://youtube.com")
         self.assertEqual(h.argumentos("web", {"accion": "abrir", "url": "https://a.co/x"})["url"], "https://a.co/x")
-        self.assertEqual(h.argumentos("comunicar", {"accion": "enviar", "to": "Ana <ana@correo.example>"})["para"],
-                         "ana@correo.example")
+        self.assertEqual(h.argumentos("comunicar", {"accion": "enviar", "to": "Ana <ana@correo.co>"})["para"],
+                         "ana@correo.co")
         self.assertEqual(h.argumentos("secretaria", {"accion": "lista_agregar", "cosas": ["pan", "leche"]})["cosas"],
                          "pan, leche")
         self.assertEqual(h.argumentos("archivos", {"accion": "leer", "archivo": None}), {})

@@ -73,6 +73,21 @@ NOMBRE = re.compile(r"(oye\s+)?(markai|marcai|markay|marcay|mark\s?ai|mar\s?kai|
                     r"[\s,.:;!¡?¿]*", re.IGNORECASE)
 PARAR = re.compile(r"^(para|paras|parate|para ya|calla|callate|basta|stop|silencio|ya|ya esta|vale ya|detente)\b", re.I)
 
+# Rama idioma-en (14/12): en inglés Whisper oye el nombre también como «Mark eye», «Marky», «Mark I» y se dice
+# «hey Markai»; y para callarlo, «stop», «be quiet», «enough»… El español queda exactamente como estaba.
+if (os.environ.get("MARKAI_IDIOMA") or os.environ.get("LANG") or "es")[:2].lower() == "en":
+    NOMBRE = re.compile(r"((?:oye|hey|hi|ok|okay)\s+)?(markai|marcai|markay|marcay|mark\s?ai|mar\s?kai|mark\s?(?:eye|i|aye)|"
+                        r"marky|markie|marqui|macai|marki)\b[\s,.:;!¡?¿]*", re.IGNORECASE)
+    PARAR = re.compile(r"^(stop|stop it|stop talking|be quiet|quiet|shut up|enough|that's enough|cancel|never mind|"
+                       r"para|calla|basta|silencio)\b", re.I)
+elif (os.environ.get("MARKAI_IDIOMA") or os.environ.get("LANG") or "es")[:2].lower() == "it":
+    # Rama idioma-it: Whisper oye el nombre en italiano como «Markai», «Marcai», «Mark ai», «Marki»; y para callarlo,
+    # «basta», «fermati», «stop», «annulla», «smettila»… (el español queda exactamente como estaba).
+    NOMBRE = re.compile(r"((?:ehi|ei|ciao|ok|okay|oh|oye)\s+)?(markai|marcai|markay|marcay|mark\s?ai|mar\s?kai|"
+                        r"marca\s?(?:y|i|ai)|mark\s?(?:eye|i|aye)|marky|markie|marki|macai)\b[\s,.:;!¡?¿]*", re.IGNORECASE)
+    PARAR = re.compile(r"^(stop|basta|ora basta|fermati|fermo|ferma|smettila|annulla|zitta|zitto|silenzio|"
+                       r"lascia stare|lascia perdere|para|calla)\b", re.I)
+
 
 def _sin_tildes(texto):
     return texto.lower().translate(str.maketrans("áéíóúü", "aeiouu"))

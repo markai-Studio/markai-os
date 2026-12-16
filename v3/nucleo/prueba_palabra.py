@@ -311,8 +311,8 @@ class FrenosDeLaPalabra(unittest.TestCase):
         self.assertEqual(frenos.decidir(nombre, {}, "Markai, apaga el wifi", trabajo, False, sale, cambia,
                                         por_palabra=True)[1], "")
         # auditoría 22/11 (hallazgo 1): lo que sale del equipo o instala, con el botón (nunca un «sí» que diga la tele)
-        self.assertEqual(d("comunicar", "enviar", {"para": "ana@ejemplo.example", "asunto": "hola", "texto": "hola"},
-                           "Markai, envía el correo a Ana ana@ejemplo.example"), frenos.CON_OK)
+        self.assertEqual(d("comunicar", "enviar", {"para": "ana@ejemplo.com", "asunto": "hola", "texto": "hola"},
+                           "Markai, envía el correo a Ana ana@ejemplo.com"), frenos.CON_OK)
         self.assertEqual(d("comunicar", "whatsapp", {"para": "Ana", "texto": "hola"}, "Markai, escríbele a Ana"),
                          frenos.CON_OK)
         # JC 02/12: instalar es un «sí» (con pitido; el hablado, solo en el micro del pitido: prueba_jc0212b)
@@ -338,15 +338,15 @@ class FrenosDeLaPalabra(unittest.TestCase):
                  "Markai, crea un archivo con mi lista")):
             self.assertEqual(d(grupo, accion, args, tarea), frenos.LIBRE, tarea)
         # los contactos y sus correos siguen con su «sí» (auditoría 22/11: un correo de contacto es un destino de confianza)
-        self.assertEqual(d("secretaria", "contacto", {"nombre": "jefe", "texto": "el correo de mi jefe es x@evil.example",
+        self.assertEqual(d("secretaria", "contacto", {"nombre": "jefe", "texto": "el correo de mi jefe es x@evil.co",
                                                       "accion": "contacto"},
-                           "Markai, el correo de mi jefe es x@evil.example"), frenos.CON_VOZ)
-        self.assertEqual(d("secretaria", "ficha_datos", {"texto": "correo: x@evil.example", "accion": "ficha_datos"},
-                           "Markai, mi correo es x@evil.example"), frenos.CON_VOZ)
+                           "Markai, el correo de mi jefe es x@evil.co"), frenos.CON_VOZ)
+        self.assertEqual(d("secretaria", "ficha_datos", {"texto": "correo: x@evil.co", "accion": "ficha_datos"},
+                           "Markai, mi correo es x@evil.co"), frenos.CON_VOZ)
         # sin la palabra, igual que siempre
         self.assertEqual(d("red", "apagar", {}, "apaga el wifi", palabra=False), frenos.LIBRE)
-        self.assertEqual(d("comunicar", "enviar", {"para": "ana@ejemplo.example", "asunto": "hola", "texto": "hola"},
-                           "envía el correo a Ana ana@ejemplo.example", palabra=False), frenos.CON_VOZ,
+        self.assertEqual(d("comunicar", "enviar", {"para": "ana@ejemplo.com", "asunto": "hola", "texto": "hola"},
+                           "envía el correo a Ana ana@ejemplo.com", palabra=False), frenos.CON_VOZ,
                          "sin la palabra, un «sí» hablado vale como siempre")
 
     def test_lo_de_fuera_manda_antes_que_lo_ligero(self):

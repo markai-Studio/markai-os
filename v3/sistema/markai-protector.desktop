@@ -1,15 +1,17 @@
 [Desktop Entry]
 Type=Service
 X-KDE-ServiceTypes=SystemSettingsExternalApp
-Name=Protector de pantalla
+Name=Screen saver
 Name[es]=Protector de pantalla
-Comment=Elige cuál sale cuando no tocas nada
+Name[it]=Salvaschermo
+Comment=Choose which one shows when you don't touch anything
 Comment[es]=Elige cuál sale cuando no tocas nada
+Comment[it]=Scegli quale compare quando non tocchi niente
 Icon=preferences-desktop-screensaver
 Exec=/usr/bin/python3 /usr/lib/markai/v3/sistema/protector
 Terminal=false
 StartupNotify=false
-X-KDE-Keywords=protector,salvapantallas,pantalla,screensaver,reposo
+X-KDE-Keywords=protector,salvapantallas,pantalla,screensaver,screen saver,idle,reposo
 X-KDE-System-Settings-Parent-Category=appearance
 X-KDE-Weight=11
 

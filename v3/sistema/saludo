@@ -43,8 +43,8 @@ def texto_saludo():
     hola = t("bienvenida_hola", nombre=nombre) if nombre else t("bienvenida_hola_sin_nombre")
     partes = [hola or (f"Hola, {nombre}. Soy Markai." if nombre else "Hola. Soy Markai."),
               # Esta versión no escucha siempre ni habla: nada de prometer «di Markai» (JC, 07/11)
-              "Escríbeme pulsando la esfera del dock o la tecla de Windows.",
-              "Si conectas tu IA gratis, también podrás dictarme con el micrófono.",
+              t("saludo_escribeme") or "Escríbeme pulsando la esfera del dock o la tecla de Windows.",
+              t("saludo_dictar") or "Si conectas tu IA gratis, también podrás dictarme con el micrófono.",
               t("bienvenida_permiso") or "Hago las cosas yo y te pido permiso solo para lo delicado."]
     return " ".join(p for p in partes if p)
 

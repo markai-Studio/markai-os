@@ -261,8 +261,8 @@ class EnElNucleo(Base):
         def d(grupo, accion, args, tarea):
             nombre, sale, cambia, _, _ = herramientas.TABLA[(grupo, accion)]
             return frenos.decidir(nombre, args, tarea, trabajo, False, sale, cambia, por_palabra=True)[0]
-        self.assertEqual(d("comunicar", "enviar", {"para": "ana@ejemplo.example", "asunto": "hola", "texto": "hola"},
-                           "envía el correo a Ana ana@ejemplo.example"), frenos.CON_OK)
+        self.assertEqual(d("comunicar", "enviar", {"para": "ana@ejemplo.com", "asunto": "hola", "texto": "hola"},
+                           "envía el correo a Ana ana@ejemplo.com"), frenos.CON_OK)
         # JC 02/12: instalar, un «sí» con pitido (el hablado, solo en el micro del pitido: prueba_jc0212b)
         self.assertEqual(d("paquetes", "instalar", {"nombre": "vlc"}, "instala vlc"), frenos.CON_VOZ)
         # JC 03/12: quitar lo que venía con el sistema, el botón (lo que puso Markai, un «sí»: prueba_jc0312)

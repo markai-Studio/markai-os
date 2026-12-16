@@ -17,6 +17,7 @@ for _ruta in ("/usr/lib/markai/v3/nucleo", os.path.join(os.path.dirname(os.path.
     if os.path.isdir(_ruta):
         sys.path.insert(0, _ruta)
         break
+from idioma import t  # noqa: E402
 from nucleo import ruta_socket  # noqa: E402
 
 SONIDO = "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
@@ -37,9 +38,9 @@ def al_nucleo(hora, texto):
 
 if __name__ == "__main__":
     hora, texto = (sys.argv[1:3] + ["", ""])[:2]
-    texto = texto.strip()[:300] or "Tienes un recordatorio."
+    texto = texto.strip()[:300] or t("aviso_recordatorio_texto") or "Tienes un recordatorio."
     if not al_nucleo(hora, texto):
-        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "-u", "critical", "Recordatorio", texto],
-                       check=False)
+        subprocess.run(["notify-send", "-a", "Markai", "-i", "markai", "-u", "critical",
+                        t("aviso_recordatorio_titulo") or "Recordatorio", texto], check=False)
         for _ in range(3):
             subprocess.run(["pw-play", SONIDO], check=False)

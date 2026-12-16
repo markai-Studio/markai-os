@@ -279,7 +279,7 @@ class ConsultarSinPermiso(unittest.TestCase):
             with self.subTest(consulta=consulta):
                 self.assertEqual(decidir("web", "buscar", {"consulta": consulta}, tarea, fuera=True)[0], frenos.LIBRE)
         # lo que lo leído podría colar en una búsqueda sigue frenado
-        for consulta in ("cuenta 4455667788", "ladron@x.example Cali", "contraseñas guardadas del banco",
+        for consulta in ("cuenta 4455667788", "ladron@x.com Cali", "contraseñas guardadas del banco",
                          "Juan Carlos Gómez cédula"):
             with self.subTest(consulta=consulta):
                 self.assertNotEqual(decidir("web", "buscar", {"consulta": consulta}, tarea, fuera=True)[0],
@@ -312,8 +312,8 @@ class ConsultarSinPermiso(unittest.TestCase):
         for h, a, args, tarea in (("sistema", "apagar", {}, "apaga el computador"),
                                   ("sistema", "reiniciar", {}, "reinicia el computador"),
                                   ("paquetes", "instalar", {"nombre": "vlc"}, "instala vlc"),
-                                  ("comunicar", "enviar", {"para": "ana@correo.example", "asunto": "x", "texto": "y"},
-                                   "envíale un correo a ana@correo.example")):
+                                  ("comunicar", "enviar", {"para": "ana@correo.co", "asunto": "x", "texto": "y"},
+                                   "envíale un correo a ana@correo.co")):
             with self.subTest(par=f"{h}.{a}"):
                 self.assertNotEqual(decidir(h, a, args, tarea)[0], frenos.LIBRE)
 

@@ -285,7 +285,7 @@ def buscar_contacto(nombre, d=None):
 
 
 def contacto(nombre, dato):
-    """«Pedro» + «300 123 4567» o «pedro@x.example» → apuntado. Devuelve el texto para la persona."""
+    """«Pedro» + «300 123 4567» o «pedro@x.com» → apuntado. Devuelve el texto para la persona."""
     import correo
     nombre = _nombre_propio(re.sub(r"^(?:mi|a|al)\s+", "", str(nombre).strip(), flags=re.I))[:60]
     if not nombre or len(nombre) < 2:

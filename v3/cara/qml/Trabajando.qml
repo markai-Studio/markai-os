@@ -5,6 +5,7 @@
 // Gasto: un reloj de 3 pasos por segundo cambia la opacidad de un punto (sin sombreadores ni animaciones continuas);
 // oculto (o con la ventana cerrada) no corre. También en «ligero»: es lo único que se mueve ahí.
 import QtQuick
+import "Textos.js" as T
 
 Row {
     id: r
@@ -20,7 +21,7 @@ Row {
     visible: activo
     spacing: Math.round(punto * 0.8)
     Accessible.role: Accessible.StaticText
-    Accessible.name: texto.length ? texto : "Trabajando"
+    Accessible.name: texto.length ? texto : T.t("Trabajando")
     Timer {
         interval: 330
         repeat: true

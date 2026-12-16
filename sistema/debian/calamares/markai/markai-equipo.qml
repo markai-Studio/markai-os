@@ -5,6 +5,7 @@
    (JC, 28/10). Aquí solo se avisa. */
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
+import "Textos.js" as T
 import io.calamares.core 1.0
 import "equipo.js" as Equipo
 
@@ -94,44 +95,44 @@ Rectangle {
         spacing: 16
 
         Text {
-            text: "He mirado tu equipo."
+            text: T.t("He mirado tu equipo.")
             color: "#000000"; font.family: "Schibsted Grotesk"; font.pixelSize: 40; font.weight: Font.Bold; font.letterSpacing: -0.8
         }
 
         RowLayout {
             spacing: 12
             Layout.fillWidth: true
-            Dato { titulo: "Procesador"; valor: pagina.d.procesador }
-            Dato { titulo: "Memoria"; valor: pagina.d.memoria_gb + " GB" }
-            Dato { titulo: "Gráfica"; valor: pagina.d.graficas.join(" · ") }
+            Dato { titulo: T.t("Procesador"); valor: T.t(pagina.d.procesador) }
+            Dato { titulo: T.t("Memoria"); valor: pagina.d.memoria_gb + " GB" }
+            Dato { titulo: T.t("Gráfica"); valor: pagina.d.graficas.map(T.t).join(" · ") }
         }
 
         Opcion {
             Layout.topMargin: 8
             marcada: pagina.terceros
-            titulo: "Lo que le falta a este equipo"
-            texto: "Los controladores para el wifi, el sonido y la gráfica" +
-                   (pagina.d.controladores.length ? " (" + pagina.d.controladores.length + " paquetes)" : "") +
-                   ", y la tienda de aplicaciones Flathub. Con internet se instala ahora; si no hay, Markai te lo ofrece al arrancar."
+            titulo: T.t("Lo que le falta a este equipo")
+            texto: T.t("Los controladores para el wifi, el sonido y la gráfica") +
+                   (pagina.d.controladores.length ? " (" + pagina.d.controladores.length + T.t(" paquetes)") : "") +
+                   T.t(", y la tienda de aplicaciones Flathub. Con internet se instala ahora; si no hay, Markai te lo ofrece al arrancar.")
             onCambiada: pagina.terceros = !pagina.terceros
         }
 
-        Etiqueta { text: "Efectos"; Layout.topMargin: 8 }
+        Etiqueta { text: T.t("Efectos"); Layout.topMargin: 8 }
         RowLayout {
             spacing: 12
             Layout.fillWidth: true
             Opcion {
                 Layout.preferredWidth: 1
                 marcada: pagina.efectos === "completos"
-                titulo: "Completos" + (pagina.d.efectos === "completos" ? " · los mejores aquí" : "")
-                texto: "La esfera respira y todo se mueve. Para equipos con tarjeta gráfica."
+                titulo: T.t("Completos") + (pagina.d.efectos === "completos" ? T.t(" · los mejores aquí") : "")
+                texto: T.t("La esfera respira y todo se mueve. Para equipos con tarjeta gráfica.")
                 onCambiada: pagina.efectos = "completos"
             }
             Opcion {
                 Layout.preferredWidth: 1
                 marcada: pagina.efectos === "ligeros"
-                titulo: "Ligeros" + (pagina.d.efectos === "ligeros" ? " · los mejores aquí" : "")
-                texto: "Igual de bonito, con menos movimiento. Deja toda la fuerza para Markai."
+                titulo: T.t("Ligeros") + (pagina.d.efectos === "ligeros" ? T.t(" · los mejores aquí") : "")
+                texto: T.t("Igual de bonito, con menos movimiento. Deja toda la fuerza para Markai.")
                 onCambiada: pagina.efectos = "ligeros"
             }
         }
@@ -139,13 +140,12 @@ Rectangle {
         Aviso {
             Layout.topMargin: 6
             visible: pagina.d.ia_mejor !== null
-            text: pagina.d.ia_mejor ? "<b>Tu equipo da para una IA más lista</b> (la " + pagina.d.ia_mejor.nivel + ", " +
-                  String(pagina.d.ia_mejor.descarga_gb).replace(".", ",") + " GB). Markai te la ofrecerá al arrancar; " +
-                  "mientras, usa la que viene incluida." : ""
+            text: pagina.d.ia_mejor ? T.t("<b>Tu equipo da para una IA más lista</b> (la ") + T.t(pagina.d.ia_mejor.nivel) + ", " +
+                  T.decimal(pagina.d.ia_mejor.descarga_gb) + T.t(" GB). Markai te la ofrecerá al arrancar; mientras, usa la que viene incluida.") : ""
         }
         Aviso {
             visible: pagina.d.nvidia
-            text: "<b>Tarjeta NVIDIA:</b> Markai te ofrecerá su controlador al arrancar, con el sistema ya funcionando."
+            text: T.t("<b>Tarjeta NVIDIA:</b> Markai te ofrecerá su controlador al arrancar, con el sistema ya funcionando.")
         }
         Item { Layout.fillHeight: true }
     }

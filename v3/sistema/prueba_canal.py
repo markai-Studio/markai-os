@@ -549,7 +549,7 @@ class SistemaDePrueba:
                                 "MARKAI_FIRMA_RESERVA": str(self.reserva)})
         return p.returncode, p.stdout + p.stderr
 
-    def bajar(self, url, destino, tope, espera=600):
+    def bajar(self, url, destino, tope, espera=600, agente=None):
         self.bajadas.append(url)
         return self.b.bajar(url, destino, tope)
 
@@ -812,7 +812,7 @@ class Publicar(ConBanco):
         self.assertEqual(subprocess.run(comprobar + [str(self.b.publica)]).returncode, 0)
         self.assertNotEqual(subprocess.run(comprobar + [str(self.b.otra_publica)], capture_output=True).returncode, 0)
         self.assertFalse((self.b.web / "ultima.json.firma").exists(), "ya no hay firma aparte")
-        self.assertIn("primero markai-1.2.sh, después ultima.json", r.stdout)
+        self.assertRegex(r.stdout, r"primero markai-1\.2\.sh a .* y después ultima\.json")
 
     def test_dias_de_caducidad(self):
         sh = self.b.sh("1.2")
@@ -951,6 +951,13 @@ class EnSuSitio(unittest.TestCase):
         t = (RAIZ / "v3/sistema/markai-novedades.timer").read_text()
         self.assertIn("Persistent=true", t)
         self.assertIn("OnCalendar=daily", t)
+        # JC 11/12: la 1.1 no le salió sola en dos días (un solo intento, de 20 min a 2 h 20 tras entrar)
+        self.assertIn("OnStartupSec=3min", t)
+        self.assertIn("OnUnitActiveSec=1h", t)
+        self.assertNotIn("RandomizedDelaySec=2h", t)
+        nucleo = (RAIZ / "v3/nucleo/nucleo.py").read_text()
+        self.assertIn('if (herramienta, accion) == ("paquetes", "actualizar"):', nucleo)
+        self.assertIn('"/usr/lib/markai/v3/sistema/novedades", "--ya"', nucleo.replace('programa, "--ya"', '"/usr/lib/markai/v3/sistema/novedades", "--ya"'))
         self.assertIn("ExecStart=/usr/bin/python3 -I /usr/lib/markai/v3/sistema/novedades",
                       (RAIZ / "v3/sistema/markai-novedades.service").read_text())
         self.assertIn("PathChanged=/run/markai-actualizar/estado.json",

@@ -9,7 +9,8 @@ X-KDE-StartupNotify=false
 # Se instala en /usr/share/kio/servicemenus (sitio del sistema: no necesita el bit de ejecución, pero lo lleva).
 [Desktop Action markaiFondo]
 Type=Service
-Name=Poner como fondo de escritorio
+Name=Set as desktop background
 Name[es]=Poner como fondo de escritorio
+Name[it]=Imposta come sfondo della scrivania
 Icon=preferences-desktop-wallpaper
 Exec=plasma-apply-wallpaperimage %f

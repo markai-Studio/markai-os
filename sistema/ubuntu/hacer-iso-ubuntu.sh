@@ -169,6 +169,10 @@ polkitd
 locales
 language-pack-es
 language-pack-kde-es
+language-pack-en
+language-pack-kde-en
+language-pack-it
+language-pack-kde-it
 xdg-user-dirs
 console-setup
 keyboard-configuration
@@ -220,9 +224,15 @@ Signed-By: /etc/apt/keyrings/$MOZ.asc
 MOZ
 printf 'Package: *\nPin: origin %s\nPin-Priority: 1000\n' $MOZ | tee config/archives/mozilla.pref.chroot \
   | install -D -m 644 /dev/stdin config/includes.chroot/etc/apt/preferences.d/mozilla
-printf '%s\n' firefox firefox-l10n-es-mx > config/package-lists/navegador.list.chroot
+printf '%s\n' firefox firefox-l10n-es-mx firefox-l10n-it > config/package-lists/navegador.list.chroot
 printf 'ZONA=%s\nIDIOMA=%s\nTECLADO=%s\n' "$ZONA" "$IDIOMA" "$TECLADO" \
   | install -D -m 644 /dev/stdin config/includes.chroot/etc/markai/mercado
+# 12/12: la ISO dice qué actualización ya trae (VERSION_CANAL=1.2), para que un equipo recién instalado no ofrezca
+# enseguida una que ya lleva dentro. Mismo formato que escribe plantilla.sh: «VERSION COMMIT».
+if [[ -n "${VERSION_CANAL:-}" ]]; then
+  [[ $VERSION_CANAL =~ ^[0-9]{1,6}(\.[0-9]{1,6}){1,3}$ ]] || { echo "ERROR: VERSION_CANAL rara: $VERSION_CANAL" >&2; exit 1; }
+  install -D -m 644 /dev/stdin config/includes.chroot/etc/markai/actualizacion <<<"$VERSION_CANAL iso"
+fi
 # JC 16/11 (Fase 1): parches de seguridad solos, en el equipo instalado (en la sesión de prueba no: bajaría a la RAM).
 # 50unattended-upgrades de Ubuntu ya solo deja el origen de seguridad; aquí se encienden las dos tareas diarias.
 install -D -m 644 /dev/stdin config/includes.chroot/etc/apt/apt.conf.d/20auto-upgrades <<'AUTO'
@@ -308,6 +318,15 @@ if [[ $ARQ == amd64 ]]; then
   # Licencias: v3/sistema/modelos/LICENCIA-{piper-es_ES-davefx,espeak-ng,kokoro}.txt.
   python3 -I "$ORIGEN/v3/sistema/voz_local.py" fabricar /srv/markai-fuentes "$A/voz-piper"
   python3 -I "$ORIGEN/v3/sistema/voz_local.py" comprobar "$A/voz-piper"
+  # JC 15/12: la rápida en inglés, Kristin (dominio público; LICENCIA-piper-en_US-kristin.txt). Sus fuentes aparte: su
+  # MODEL_CARD se llama igual que la de davefx
+  install -d /srv/markai-fuentes/en
+  python3 -I "$ORIGEN/v3/sistema/voz_local.py" fabricar /srv/markai-fuentes/en "$A/voz-piper-en" rapida_en
+  python3 -I "$ORIGEN/v3/sistema/voz_local.py" comprobar "$A/voz-piper-en" rapida_en
+  # y la rápida en italiano, Serena (CC-BY-4.0; LICENCIA-piper-it_IT-serena.txt), con sus fuentes aparte
+  install -d /srv/markai-fuentes/it
+  python3 -I "$ORIGEN/v3/sistema/voz_local.py" fabricar /srv/markai-fuentes/it "$A/voz-piper-it" rapida_it
+  python3 -I "$ORIGEN/v3/sistema/voz_local.py" comprobar "$A/voz-piper-it" rapida_it
 else
   echo "AVISO: sin dictado ni voz sin internet en $ARQ (solo x86-64): el dictado irá por la nube" >&2
 fi
@@ -372,6 +391,8 @@ fi
 # la voz sin internet (JC 26/11, davefx): igual, de root y solo de lectura
 if [ -d \$I/voz-piper ]; then
   install -d /usr/lib/markai/voz/piper && cp -a \$I/voz-piper/. /usr/lib/markai/voz/piper/
+  [ -d \$I/voz-piper-en ] && install -d /usr/lib/markai/voz/piper-en && cp -a \$I/voz-piper-en/. /usr/lib/markai/voz/piper-en/
+  [ -d \$I/voz-piper-it ] && install -d /usr/lib/markai/voz/piper-it && cp -a \$I/voz-piper-it/. /usr/lib/markai/voz/piper-it/
   chown -R root:root /usr/lib/markai/voz && chmod -R a+rX,go-w /usr/lib/markai/voz
 fi
 MARKAI_SIN_VOZ=1 MARKAI_MODELO= bash \$I/sistema/montar-sistema.sh
@@ -452,8 +473,30 @@ sed -i -e 's/Live system ([a-z0-9]* fail-safe mode)/Markai OS (modo seguro)/' -e
   -e "s/submenu 'Utilities\.\.\.' --hotkey=u/submenu 'Herramientas' --hotkey=h/" \
   boot/grub/grub.cfg
 ! grep -q 'Utilities' boot/grub/grub.cfg || { echo "ERROR: el menú de arranque sigue con «Utilities»" >&2; exit 1; }
+# JC 15/12: una sola ISO para los tres idiomas (español, inglés e italiano). Lo primero que se ve es elegir «Español» o «English»; cada uno arranca
+# con su idioma, su teclado y su hora (de ahí los toman la sesión en vivo, el instalador y el sistema instalado).
+# Sale de la entrada «Markai OS» que hace live-build (con los de español de Colombia, los de serie).
+awk '
+  /^menuentry "Markai OS" / { dentro = 1; bloque = ""; }
+  dentro { bloque = bloque $0 "\n"; if ($0 ~ /^}/) {
+      es = bloque; sub(/"Markai OS"/, "\"Español\"", es); printf "%s", es
+      en = bloque; sub(/"Markai OS" --hotkey=l/, "\"English\" --hotkey=e", en)
+      sub(/locales=[^ ]*/, "locales=en_US.UTF-8", en); sub(/keyboard-layouts=[^ ]*/, "keyboard-layouts=us", en)
+      sub(/timezone=[^ ]*/, "timezone=America/New_York", en); sub(/user-fullname=[^ ]*/, "user-fullname=Guest", en)
+      printf "%s", en
+      it = bloque; sub(/"Markai OS" --hotkey=l/, "\"Italiano\" --hotkey=i", it)
+      sub(/locales=[^ ]*/, "locales=it_IT.UTF-8", it); sub(/keyboard-layouts=[^ ]*/, "keyboard-layouts=it", it)
+      sub(/timezone=[^ ]*/, "timezone=Europe/Rome", it); sub(/user-fullname=[^ ]*/, "user-fullname=Ospite", it)
+      printf "%s", it; dentro = 0 }
+    next }
+  { print }' boot/grub/grub.cfg > boot/grub/grub.cfg.nuevo && mv boot/grub/grub.cfg.nuevo boot/grub/grub.cfg
+grep -q '^menuentry "Español"' boot/grub/grub.cfg && grep -q '^menuentry "English"' boot/grub/grub.cfg \
+  && grep -A1 '^menuentry "Italiano"' boot/grub/grub.cfg | grep -q 'locales=it_IT.UTF-8 keyboard-layouts=it timezone=Europe/Rome' \
+  && grep -A1 '^menuentry "English"' boot/grub/grub.cfg | grep -q 'locales=en_US.UTF-8 keyboard-layouts=us timezone=America/New_York' \
+  || { echo "ERROR: el menú de arranque no ofrece «Español», «English» e «Italiano»" >&2; exit 1; }
 sed -i -e '/^insmod play/d' -e '/^play /d' boot/grub/config.cfg
-sed -i '1i set timeout=3' boot/grub/config.cfg
+# 10 s (antes 3): que dé tiempo a leer y elegir el idioma; sin tocar nada, español
+sed -i '1i set timeout=10' boot/grub/config.cfg
 # Nítido (JC, 06/11: «el nombre al inicio se ve pixelado»): live-build forzaba 800×600 y estiraba un fondo de
 # 1920×1080, y el núcleo heredaba esos 800×600 (gfxpayload=keep), así que la esfera del arranque también salía
 # grande y borrosa. Ahora: la resolución de la pantalla, fondo negro y el logo a su tamaño, sin estirar.
@@ -473,14 +516,14 @@ message-font: "$LETRA"
 terminal-font: "Unifont Regular 16"
 + image { left = 50%-240 top = 50%-190 file = "logo.png" }
 + boot_menu {
-  left = 50%-170 width = 340 top = 50%-10 height = 110
+  left = 50%-170 width = 340 top = 50%-10 height = 185
   item_font = "$LETRA" selected_item_font = "$LETRA"
   item_color = "#7d838e" selected_item_color = "#ffffff"
   item_height = 30 item_padding = 6 item_spacing = 4 icon_width = 0 icon_height = 0 item_icon_space = 0
   scrollbar = false
 }
 + progress_bar {
-  id = "__timeout__" left = 50%-120 width = 240 top = 50%+120 height = 2
+  id = "__timeout__" left = 50%-120 width = 240 top = 50%+195 height = 2
   fg_color = "#7FB0E8" bg_color = "#1b1f27" border_color = "#000000" text = ""
 }
 TEMA
@@ -656,6 +699,14 @@ if [[ $ARQ == amd64 ]]; then
     || { echo "ERROR: la voz sin internet no cuadra con sus huellas" >&2; exit 1; }
   chroot "$C" python3 /usr/lib/markai/v3/sistema/voz_local.py --probar >/dev/null \
     || { echo "ERROR: la voz sin internet (Piper davefx) no habla" >&2; exit 1; }
+  python3 -I "$ORIGEN/v3/sistema/voz_local.py" comprobar "$C/usr/lib/markai/voz/piper-en" rapida_en \
+    || { echo "ERROR: la voz en inglés (Kristin) no cuadra con sus huellas" >&2; exit 1; }
+  chroot "$C" env MARKAI_IDIOMA=en python3 /usr/lib/markai/v3/sistema/voz_local.py --probar >/dev/null \
+    || { echo "ERROR: la voz en inglés (Piper Kristin) no habla" >&2; exit 1; }
+  python3 -I "$ORIGEN/v3/sistema/voz_local.py" comprobar "$C/usr/lib/markai/voz/piper-it" rapida_it \
+    || { echo "ERROR: la voz en italiano (Serena) no cuadra con sus huellas" >&2; exit 1; }
+  chroot "$C" env MARKAI_IDIOMA=it python3 /usr/lib/markai/v3/sistema/voz_local.py --probar >/dev/null \
+    || { echo "ERROR: la voz en italiano (Piper Serena) no habla" >&2; exit 1; }
 fi
 # la natural (Kokoro) no va en la ISO (se baja en equipos modernos) y nada vetado por su huella en ningún sitio de la voz
 [ ! -e "$C/usr/lib/markai/voz/kokoro" ] \
@@ -667,6 +718,8 @@ if [ -d "$C/usr/lib/markai/voz" ]; then
 fi
 [ -f "$C/usr/lib/markai/v3/sistema/modelos/LICENCIA-piper-es_ES-davefx.txt" ] && [ -f "$C/usr/lib/markai/v3/sistema/modelos/LICENCIA-espeak-ng.txt" ] \
   && [ -f "$C/usr/lib/markai/v3/sistema/modelos/LICENCIA-kokoro.txt" ] \
+  && [ -f "$C/usr/lib/markai/v3/sistema/modelos/LICENCIA-piper-en_US-kristin.txt" ] \
+  && [ -f "$C/usr/lib/markai/v3/sistema/modelos/LICENCIA-piper-it_IT-serena.txt" ] \
   || { echo "ERROR: faltan las licencias de la voz sin internet" >&2; exit 1; }
 [ -L "$C/etc/systemd/system/timers.target.wants/markai-voz-natural-bajar.timer" ] \
   || { echo "ERROR: no está activa la bajada de la voz natural" >&2; exit 1; }

@@ -8,6 +8,7 @@
 // agente usan el modo sin caja; la letra la decide quien la pone (propiedad «letra»).
 // Solo se anima opacidad y posición (barato en Intel HD 3000/4000).
 import QtQuick
+import "Textos.js" as T
 
 Item {
     id: t
@@ -72,14 +73,14 @@ Item {
     function px(n) { return Math.max(13, Math.round(n)) }   // ninguna letra por debajo de 13 px (auditoría 22/11)
     readonly property real tBoton: plano ? Math.round(letra * 2.3) : 40 * e
     // Solo se etiqueta lo que pide algo o avisa (14/11: «MARKAI» encima de cada respuesta era ruido)
-    readonly property var etiquetas: ({ respuesta: "", hecho: "", pregunta: "¿LO HAGO?", lista: "",
-                                        progreso: "EN MARCHA", no_entendi: "NO TE ENTENDÍ", aviso: "AVISO", alarma: "RECORDATORIO",
-                                        clave: red === "ia:correo" ? "CONTRASEÑA DE TU CORREO"
-                                               : red.startsWith("ia:") ? "CLAVE DE TU IA" : "CONTRASEÑA DEL WIFI" })
-    readonly property var nombres: ({ si: "Sí", no: "No", deshacer: "Deshacer", buscar: "Buscarlo", nota: "Guardar como nota",
-                                      corregir: "Corregir", parar: "Parar", abrir: "Abrir",
-                                      hecho: "Hecho", posponer: "En 10 min", seguir: "Seguir",
-                                      imprimir: "Imprimir", guardar: "Guardar así", fondo: "Seguir de fondo" })
+    readonly property var etiquetas: ({ respuesta: "", hecho: "", pregunta: T.t("¿LO HAGO?"), lista: "",
+                                        progreso: T.t("EN MARCHA"), no_entendi: T.t("NO TE ENTENDÍ"), aviso: T.t("AVISO"), alarma: T.t("RECORDATORIO"),
+                                        clave: red === "ia:correo" ? T.t("CONTRASEÑA DE TU CORREO")
+                                               : red.startsWith("ia:") ? T.t("CLAVE DE TU IA") : T.t("CONTRASEÑA DEL WIFI") })
+    readonly property var nombres: ({ si: T.t("Sí"), no: "No", deshacer: T.t("Deshacer"), buscar: T.t("Buscarlo"), nota: T.t("Guardar como nota"),
+                                      corregir: T.t("Corregir"), parar: T.t("Parar"), abrir: T.t("Abrir"),
+                                      hecho: T.t("Hecho"), posponer: T.t("En 10 min"), seguir: T.t("Seguir"),
+                                      imprimir: T.t("Imprimir"), guardar: T.t("Guardar así"), fondo: T.t("Seguir de fondo") })
 
     // ── copiar (JC 03/12: «no puedo seleccionar ni copiar nada de lo que escribe») ──
     // Lo que escribe se selecciona con el ratón (Ctrl+C lo copia); clic derecho: «Copiar» (lo seleccionado o la tarjeta
@@ -89,7 +90,7 @@ Item {
     readonly property var ordenes: (detalle || []).map(d => String(d)).filter(d => d.indexOf("$ ") === 0)
     function textoEntero() {
         const partes = []
-        const base = clase === "no_entendi" ? "No entendí qué hacer con «" + texto + "»" : texto
+        const base = clase === "no_entendi" ? T.t("No entendí qué hacer con «") + texto + T.t("»") : texto
         if (base.trim().length) partes.push(base.trim())
         if (clase !== "pasos")
             for (const d of (detalle || [])) partes.push(String(d))
@@ -182,7 +183,7 @@ Item {
                 id: lineaSobre
                 visible: t.sobre.length > 0 && !t.esYo
                 width: parent.width
-                text: "Sobre: " + t.sobre
+                text: T.t("Sobre: ") + t.sobre
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: t.cSuave
@@ -262,10 +263,10 @@ Item {
                 width: parent.width
                 visible: (t.clase === "no_entendi" || t.textoSinTabla.length > 0) && !(t.plano && t.esYo) && t.clase !== "pasos"
                 text: t.plano ? "<div style=\"line-height:145%\">"
-                                + (t.clase === "no_entendi" ? t.enriquecido("No entendí qué hacer con «" + t.texto + "»")
+                                + (t.clase === "no_entendi" ? t.enriquecido(T.t("No entendí qué hacer con «") + t.texto + T.t("»"))
                                                             : t.enriquecido(t.textoSinTabla)) + "</div>"
-                      : t.clase === "no_entendi" ? "No entendí qué hacer con «" + t.texto + "»"
-                      : t.esYo ? "«" + t.texto + "»" : t.textoSinTabla
+                      : t.clase === "no_entendi" ? T.t("No entendí qué hacer con «") + t.texto + T.t("»")
+                      : t.esYo ? T.t("«") + t.texto + T.t("»") : t.textoSinTabla
                 textFormat: t.plano ? TextEdit.RichText : TextEdit.PlainText
                 horizontalAlignment: !t.plano && t.esYo ? TextEdit.AlignRight : TextEdit.AlignLeft
                 color: t.esYo ? tema.secundario : t.cTexto
@@ -299,7 +300,7 @@ Item {
                     Text {
                         visible: bloquePasos.plegado
                         width: parent.width
-                        text: "<font color=\"" + t.cBien + "\">✓</font>  Hice " + bloquePasos.lista.length + " pasos  ▸"
+                        text: "<font color=\"" + t.cBien + T.t("\">✓</font>  Hice ") + bloquePasos.lista.length + T.t(" pasos  ▸")
                         textFormat: Text.StyledText
                         color: t.cSuave
                         font.family: t.mono; font.pixelSize: t.px(t.letra - 3)
@@ -333,7 +334,7 @@ Item {
                     }
                     Text {
                         visible: t.respondida && bloquePasos.abierto && bloquePasos.lista.length > 2
-                        text: "▴ Plegar"
+                        text: T.t("▴ Plegar")
                         color: t.cSuave
                         font.family: t.mono; font.pixelSize: t.px(t.letra - 4)
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: bloquePasos.abierto = false }
@@ -483,12 +484,12 @@ Item {
                 Keys.onReturnPressed: pulsar()
                 Keys.onSpacePressed: pulsar()
                 Accessible.role: Accessible.Button
-                Accessible.name: "Copiar la orden"
+                Accessible.name: T.t("Copiar la orden")
                 Accessible.onPressAction: pulsar()
                 Text {
                     id: textoCopiar
                     anchors.centerIn: parent
-                    text: botonCopiar.copiado ? "Copiado ✓" : "Copiar"
+                    text: botonCopiar.copiado ? T.t("Copiado ✓") : T.t("Copiar")
                     color: t.cTexto
                     font.family: t.fuente; font.pixelSize: t.px(t.plano ? t.letra - 1 : 15 * t.e); font.weight: Font.Medium
                 }
@@ -513,7 +514,7 @@ Item {
             }
             Text {
                 visible: t.clase === "clave" && t.respondida
-                text: t.red.startsWith("ia:") ? "Comprobando tu clave…" : "Conectando a «" + t.red + "»…"
+                text: t.red.startsWith("ia:") ? T.t("Comprobando tu clave…") : T.t("Conectando a «") + t.red + T.t("»…")
                 textFormat: Text.PlainText
                 color: t.cSuave; font.family: t.fuente; font.pixelSize: t.px(t.plano ? t.letra : 16 * t.e)
             }
@@ -668,7 +669,7 @@ Item {
         Text {
             id: textoMenu
             anchors.centerIn: parent
-            text: t.privado ? "Copiar la orden" : textoYo.selectedText.length ? "Copiar lo seleccionado" : "Copiar"
+            text: t.privado ? T.t("Copiar la orden") : textoYo.selectedText.length ? T.t("Copiar lo seleccionado") : T.t("Copiar")
             color: tema.fuerte
             font.family: t.fuente; font.pixelSize: t.px(t.plano ? t.letra - 1 : 15 * t.e); font.weight: Font.Medium
         }
@@ -703,7 +704,7 @@ Item {
         Text {
             id: textoTodo
             anchors.centerIn: parent
-            text: "Copiar todo"
+            text: T.t("Copiar todo")
             color: tema.fuerte
             font: textoMenu.font
         }
@@ -752,7 +753,7 @@ Item {
                     Text {
                         anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                         visible: entrada.text.length === 0
-                        text: "Contraseña"
+                        text: T.t("Contraseña")
                         color: tema.tenue; font: entrada.font
                     }
                 }
@@ -773,7 +774,7 @@ Item {
                 width: etiquetaConectar.implicitWidth + 36 * t.e; height: 44 * t.e; radius: height / 2
                 color: zonaConectar.pressed ? tema.llenoPulsado : tema.fuerte
                 opacity: entrada.text.length ? 1 : 0.4
-                Text { id: etiquetaConectar; anchors.centerIn: parent; text: "Conectar"; color: tema.sobreLleno
+                Text { id: etiquetaConectar; anchors.centerIn: parent; text: T.t("Conectar"); color: tema.sobreLleno
                        font.family: t.fuente; font.pixelSize: t.px(t.plano ? t.letra : 16 * t.e); font.weight: Font.Medium }
                 MouseArea { id: zonaConectar; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: filaClave.enviar() }
             }

@@ -187,7 +187,10 @@ class _SoloHttps(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def bajar_https(url, destino, tope, espera=600, abrir=None):
+AGENTE_NAVEGADOR = "Mozilla/5.0 (X11; Linux x86_64) MarkaiOS/3"   # las actualizaciones usan canal.AGENTE
+
+
+def bajar_https(url, destino, tope, espera=600, abrir=None, agente=AGENTE_NAVEGADOR):
     """Ver Sistema.bajar. `abrir` solo para las pruebas (un opener falso)."""
     if urllib.parse.urlsplit(url).scheme != "https":
         return "web"
@@ -203,7 +206,7 @@ def bajar_https(url, destino, tope, espera=600, abrir=None):
         return "disco"
     motivo, hecho = None, 0
     try:
-        pedido = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) MarkaiOS/3"})
+        pedido = urllib.request.Request(url, headers={"User-Agent": agente})
         with os.fdopen(fd, "wb") as f, abrir(pedido, timeout=min(60, espera)) as r:
             largo = r.headers.get("Content-Length")
             if urllib.parse.urlsplit(r.geturl()).scheme != "https":
@@ -491,12 +494,12 @@ class Sistema:
             log.exception("escribir %s", ruta)
             return False
 
-    def bajar(self, url, destino, tope, espera=600):
+    def bajar(self, url, destino, tope, espera=600, agente=AGENTE_NAVEGADOR):
         """Baja `url` (solo https, también en las redirecciones) a `destino` (nuevo, nunca pisa nada), con un tope de
         tamaño y de tiempo y los certificados del sistema. Sin programas aparte: el sistema no trae curl (Asus 22/11:
         «no bajó (…)» sin más y Markai dijo «¿hay internet?» con internet). Devuelve None si bajó, o el motivo:
         "red" (sin conexión, DNS, tiempo), "web" (la web contestó con un error), "tope" o "disco"."""
-        return bajar_https(url, destino, tope, espera)
+        return bajar_https(url, destino, tope, espera, agente=agente)
 
     def abrir_makeself(self, run, destino):
         """Saca lo que lleva dentro un archivo makeself (el complemento de HP, ya con su firma comprobada) en

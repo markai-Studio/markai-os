@@ -169,7 +169,7 @@ def correr(argv):
 
 def bajar(url, destino, tope):
     from sistema import bajar_https   # el del brazo: solo https, también en las redirecciones; con tope
-    return bajar_https(url, destino, tope, espera=60)
+    return bajar_https(url, destino, tope, espera=60, agente=canal.AGENTE)
 
 
 def leer_texto(ruta):

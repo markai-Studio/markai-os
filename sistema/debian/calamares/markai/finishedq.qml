@@ -7,6 +7,7 @@ import io.calamares.ui 1.0
 
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
+import "Textos.js" as T
 
 Rectangle {
     id: fin
@@ -44,7 +45,7 @@ Rectangle {
         Text {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            text: fin.fallo ? "La instalación no ha terminado." : "Markai OS está instalado."
+            text: fin.fallo ? T.t("La instalación no ha terminado.") : T.t("Markai OS está instalado.")
             color: "#000000"
             font.family: "Schibsted Grotesk"; font.pixelSize: 40; font.weight: Font.Bold; font.letterSpacing: -0.8
         }
@@ -52,8 +53,8 @@ Rectangle {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: fin.fallo ? "Algo ha fallado. Detalle: " + config.failureMessage
-                            : "Pulsa «Reiniciar». Cuando la pantalla se apague, ya puedes quitar la memoria USB."
+            text: fin.fallo ? T.t("Algo ha fallado. Detalle: ") + config.failureMessage
+                            : T.t("Pulsa «Reiniciar». Cuando la pantalla se apague, ya puedes quitar la memoria USB.")
             textFormat: Text.StyledText
             color: "#000000"
             font.family: "Schibsted Grotesk"; font.pixelSize: 20
@@ -65,7 +66,7 @@ Rectangle {
             color: zona.pressed ? "#333333" : "#000000"
             Text {
                 anchors.centerIn: parent
-                text: "Reiniciar"
+                text: T.t("Reiniciar")
                 color: "#FFFFFF"
                 font.family: "Schibsted Grotesk"; font.pixelSize: 19; font.weight: Font.Medium
             }

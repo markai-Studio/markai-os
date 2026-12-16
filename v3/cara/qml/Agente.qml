@@ -16,6 +16,7 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Shapes
+import "Textos.js" as T
 
 Window {
     id: a
@@ -32,7 +33,7 @@ Window {
     color: "transparent"
     visible: false
     flags: Qt.FramelessWindowHint
-    title: "Markai · modo agente"
+    title: T.t("Markai · modo agente")
     objectName: "agente"
 
     // medidas de la maqueta (pensadas a 1366 × 768). «tam»: el tamaño de todo (JC 22/11; Cara.qml: 0,85–1,15; 0,9 de
@@ -89,12 +90,12 @@ Window {
 
     readonly property string est: cara ? cara.estado : "reposo"
     readonly property string fraseEstado: !cara ? ""
-        : cara.escuchando || cara.micPedido ? "Te escucho…"
-        : cara.pasandoATexto ? "Te entendí; un momento…"
-        : est === "pienso" ? "Pensando…"
-        : est === "trabajo" ? "Trabajando…"
-        : est === "hablo" ? "Hablando…"
-        : est === "permiso" ? "Necesito que me digas sí o no"
+        : cara.escuchando || cara.micPedido ? T.t("Te escucho…")
+        : cara.pasandoATexto ? T.t("Te entendí; un momento…")
+        : est === "pienso" ? T.t("Pensando…")
+        : est === "trabajo" ? T.t("Trabajando…")
+        : est === "hablo" ? T.t("Hablando…")
+        : est === "permiso" ? T.t("Necesito que me digas sí o no")
         : cara.trabajosFondo.length ? cara.textoTrabajando   // JC 03/12: lo de fondo también se dice
         : ""
 
@@ -163,14 +164,14 @@ Window {
             Text {
                 id: titulo
                 anchors { left: esferaMini.right; leftMargin: Math.round(12 * a.s); verticalCenter: parent.verticalCenter }
-                text: "Modo agente"
+                text: T.t("Modo agente")
                 color: tema.texto
                 font.family: a.fuente; font.pixelSize: a.letra; font.weight: Font.DemiBold
             }
             Text {
                 anchors { left: titulo.right; leftMargin: Math.round(8 * a.s); verticalCenter: parent.verticalCenter }
                 visible: text.length > 0
-                text: a.cara && a.cara.nombreIA.length ? "· con " + a.cara.nombreIA : ""
+                text: a.cara && a.cara.nombreIA.length ? T.t("· con ") + a.cara.nombreIA : ""
                 color: tema.secundario
                 font.family: a.fuente; font.pixelSize: a.px(a.letra - 3)
             }
@@ -178,7 +179,7 @@ Window {
                 anchors { right: parent.right; rightMargin: Math.round(12 * a.s); verticalCenter: parent.verticalCenter }
                 spacing: Math.round(10 * a.s)
                 Repeater {
-                    model: [{ t: "+ Nueva", h: "nueva" }, { t: "Volver al escritorio", h: "salir" }]
+                    model: [{ t: T.t("+ Nueva"), h: "nueva" }, { t: T.t("Volver al escritorio"), h: "salir" }]
                     Rectangle {
                         required property var modelData
                         width: et.implicitWidth + Math.round(26 * a.s); height: Math.round(32 * a.s); radius: height / 2
@@ -221,7 +222,7 @@ Window {
                     visible: !a.conversacion || a.conversacion.count === 0
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    text: "Cuéntame qué quieres hacer. Te enseño cada paso y te pregunto antes de lo importante."
+                    text: T.t("Cuéntame qué quieres hacer. Te enseño cada paso y te pregunto antes de lo importante.")
                     color: tema.secundario
                     font.family: a.fuente; font.pixelSize: a.letra
                 }
@@ -268,9 +269,9 @@ Window {
                         anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                         visible: campoA.text.length === 0
                         elide: Text.ElideRight
-                        text: !a.cara ? "" : a.cara.avisoDictado.length ? a.cara.avisoDictado : a.cara.esperaClave ? "Pega la clave arriba, o pídeme otra cosa"
-                              : a.cara.escuchando || a.cara.micPedido ? "Te escucho… al callar lo mando"
-                              : "Habla o escribe: cuéntame qué quieres hacer"
+                        text: !a.cara ? "" : a.cara.avisoDictado.length ? a.cara.avisoDictado : a.cara.esperaClave ? T.t("Pega la clave arriba, o pídeme otra cosa")
+                              : a.cara.escuchando || a.cara.micPedido ? T.t("Te escucho… al callar lo mando")
+                              : T.t("Habla o escribe: cuéntame qué quieres hacer")
                         color: tema.secundario; font: campoA.font   // ≥ 4,5:1 sobre el vidrio (64 % con blanco detrás)
                     }
                 }
@@ -383,7 +384,7 @@ Window {
                     // De fondo: lo que sigue trabajando mientras se pide otra cosa (núcleo: {"tipo":"trabajo"})
                     Text {
                         visible: !!a.cara && a.cara.trabajosFondo.length > 0
-                        text: "DE FONDO"
+                        text: T.t("DE FONDO")
                         color: tema.secundario
                         font.family: a.mono; font.pixelSize: a.px(a.letra - 6); font.letterSpacing: 1.3
                     }
@@ -404,7 +405,7 @@ Window {
 
                     // Haciendo ahora: todos los pasos del turno (✓ hecho, ● ahora)
                     Text {
-                        text: "HACIENDO AHORA"
+                        text: T.t("HACIENDO AHORA")
                         color: tema.secundario
                         font.family: a.mono; font.pixelSize: a.px(a.letra - 6); font.letterSpacing: 1.3
                     }
@@ -412,7 +413,7 @@ Window {
                         visible: !a.cara || a.cara.pasosTurno.length === 0
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: a.est === "pienso" || a.est === "trabajo" ? "Pensando cómo hacerlo…" : "Nada por ahora."
+                        text: a.est === "pienso" || a.est === "trabajo" ? T.t("Pensando cómo hacerlo…") : T.t("Nada por ahora.")
                         color: tema.secundario
                         font.family: a.fuente; font.pixelSize: a.px(a.letra - 3)
                     }
@@ -470,7 +471,7 @@ Window {
                     Text {
                         visible: !!a.cara && a.cara.creados.length > 0
                         topPadding: Math.round(6 * a.s)
-                        text: "LO QUE CREÓ"
+                        text: T.t("LO QUE CREÓ")
                         color: tema.secundario
                         font.family: a.mono; font.pixelSize: a.px(a.letra - 6); font.letterSpacing: 1.3
                     }

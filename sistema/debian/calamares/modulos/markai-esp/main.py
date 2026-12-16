@@ -15,6 +15,8 @@ su VTOYEFI también es FAT/EFI). Si no hay ninguna, o hay varias y no se sabe cu
 copiar nada. La página «Tus archivos» (discos-instalador.py) dice lo mismo antes de elegir.
 """
 import json
+import os
+import re
 import subprocess
 
 import libcalamares
@@ -29,8 +31,32 @@ AVISO_MANUAL = ("Vuelve a abrir el instalador y, en «Manual», marca la partici
                 "<b>boot</b>. «Borrar el disco» la crea sola.")
 
 
+def _idioma():
+    """Idioma de la sesión: «es», «en» o «it». Por el «locales=» del menú de arranque (/proc/cmdline); sin él, por LANG. Español si no."""
+    try:
+        m = re.search(r"(?:^|\s)locales=(\S+)", open("/proc/cmdline").read())
+    except OSError:
+        m = None
+    codigo = (m.group(1) if m else os.environ.get("LANG", "")).lower()
+    return "en" if codigo.startswith("en") else ("it" if codigo.startswith("it") else "es")
+
+
+def _ingles():
+    """¿Sesión en inglés?"""
+    return _idioma() == "en"
+
+
+AVISO_MANUAL_EN = ("Open the installer again and, in “Manual partitioning”, mark the startup partition you want to use with the "
+                   "mount point <b>/boot/efi</b> (without formatting it), or create a 300 MB FAT32 one with the "
+                   "<b>boot</b> flag. “Erase disk” creates one by itself.")
+
+
+AVISO_MANUAL_IT = ("Riapri il programma di installazione e, in «Manuale», contrassegna la partizione di avvio che vuoi usare con il "
+                   "punto di mount <b>/boot/efi</b> (senza formattarla), oppure creane una da 300 MB, FAT32, con il flag "
+                   "<b>boot</b>. «Cancella il disco» ne crea una da solo.")
+
 def pretty_name():
-    return "Partición de arranque (EFI)"
+    return {"en": "Startup partition (EFI)", "it": "Partizione di avvio (EFI)"}.get(_idioma(), "Partición de arranque (EFI)")
 
 
 def bloques():
@@ -133,6 +159,21 @@ def poner_esp(particiones, punto, lista, usb=""):
     return nuevas, ruta, "puesta"
 
 
+def para_calamares(valor):
+    """Calamares solo recibe enteros de 32 bits desde Python (bp::extract<int> en pyboost/PythonHelper.cpp). Las
+    marcas GPT de la partición de recuperación de Windows («partattrs», bit 63 = sin letra de unidad:
+    0x8000000000000001) nos llegan como 9223372036854775809 y al devolverlas se paraba todo: «OverflowError: Python
+    int too large to convert to C long» (amigo de JC, 12/12, Vivobook con Windows y Linux). Los que no caben van como
+    texto en hexadecimal; ningún paso de después los lee (mount, fstab y bootloader usan device, uuid, fs y mountPoint)."""
+    if isinstance(valor, dict):
+        return {k: para_calamares(v) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [para_calamares(v) for v in valor]
+    if isinstance(valor, int) and not isinstance(valor, bool) and not -2**31 <= valor < 2**31:
+        return hex(valor)
+    return valor
+
+
 def run():
     gs = libcalamares.globalstorage
     if gs.value("firmwareType") != "efi":
@@ -143,9 +184,25 @@ def run():
     if motivo == "ya":
         return None
     if motivo == "puesta":
-        gs.insert("partitions", nuevas)
+        gs.insert("partitions", para_calamares(nuevas))
         libcalamares.utils.debug(f"markai-esp: nadie eligió partición EFI; uso la que ya hay: {ruta} en {punto}")
         return None
+    if _idioma() == "it":
+        if motivo == "varias":
+            return ("Ci sono più partizioni di avvio (EFI)",
+                    "Il disco su cui va Markai OS non ha una partizione di avvio (EFI) e sugli altri dischi ce ne sono "
+                    "diverse: non so quale usare. Non è stato copiato niente del sistema.<br><br>" + AVISO_MANUAL_IT)
+        return ("Manca la partizione di avvio (EFI)",
+                "Questo computer si avvia con UEFI e nessun disco interno ha una partizione di avvio (EFI), quindi "
+                "Markai OS non potrebbe avviarsi. Non è stato copiato niente del sistema.<br><br>" + AVISO_MANUAL_IT)
+    if _ingles():
+        if motivo == "varias":
+            return ("There are several startup (EFI) partitions",
+                    "The disk where Markai OS goes has no startup (EFI) partition, and the other disks have several: "
+                    "I don't know which one to use. Nothing from the system has been copied.<br><br>" + AVISO_MANUAL_EN)
+        return ("The startup partition (EFI) is missing",
+                "This computer starts up with UEFI and no internal disk has a startup (EFI) partition, so "
+                "Markai OS wouldn't be able to start. Nothing from the system has been copied.<br><br>" + AVISO_MANUAL_EN)
     if motivo == "varias":
         return ("Hay varias particiones de arranque (EFI)",
                 "El disco donde va Markai OS no tiene partición de arranque (EFI) y en los otros discos hay varias: "

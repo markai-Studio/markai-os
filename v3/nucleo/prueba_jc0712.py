@@ -33,6 +33,7 @@ class ImagenDeFondo(unittest.TestCase):
 
     def test_busca_solo_lo_que_es(self):
         for f, q in (("descarga una imagen de Spider-Man y ponla de fondo", "Spider-Man"),
+                     ("descarga una imagen de Spider-Man y ponla de escritorio", "Spider-Man"),
                      ("Descarga una imagen de Spider-Man y colócala como fondo de pantalla.", "Spider-Man"),
                      ("bájame una foto de gatos y úsala de fondo", "gatos"),
                      ("descarga una imagen del mar", "mar"),
@@ -43,9 +44,10 @@ class ImagenDeFondo(unittest.TestCase):
     def test_cuando_va_de_fondo(self):
         si = ("descarga una imagen de Spider-Man y ponla de fondo",
               "Descarga una imagen de Spider-Man y colócala como fondo de pantalla.",
-              "bájame una foto de gatos y úsala de fondo", "baja un wallpaper de montañas")
+              "bájame una foto de gatos y úsala de fondo", "baja un wallpaper de montañas",
+              "descarga una imagen de Spider-Man y ponla de escritorio")
         no = ("descarga una imagen del mar", "descarga una imagen de un perro en el fondo del mar",
-              "busca una foto de la luna")
+              "busca una foto de la luna", "descarga una imagen de Spider-Man y ponla en el escritorio")
         for f in si:
             with self.subTest(si=f):
                 self.assertTrue(nucleo.PIDE_DE_FONDO.search(nucleo._normal_sin_tildes(f)))

@@ -414,7 +414,7 @@ class Bajar(unittest.TestCase):
         self.assertEqual(len(self.descargas()), 1, "sin restos del corte")
 
     def test_solo_https_y_nada_de_casa(self):
-        for url in ("http://x.co/a.pdf", "ftp://x.co/a.pdf", "file:///etc/passwd", "https://ana:clave@x.example/a.pdf",
+        for url in ("http://x.co/a.pdf", "ftp://x.co/a.pdf", "file:///etc/passwd", "https://ana:clave@x.co/a.pdf",
                     "javascript:alert(1)", ""):
             with self.subTest(url=url):
                 self.assertEqual(self.bajar(Respuesta(b"%PDF"), url).motivo, "bajar_solo_https")
@@ -472,7 +472,7 @@ class FrenosDeBajar(unittest.TestCase):
     def test_programas_y_direcciones_raras_nunca(self):
         for url in ("https://x.co/programa.deb", "https://x.co/instala.sh", "https://x.co/App.AppImage",
                     "https://x.co/setup.exe", "https://x.co/a.desktop", "https://x.co/x.flatpakref",
-                    "https://x.co/script.py?descarga=1", "http://x.co/a.pdf", "https://ana:clave@x.example/a.pdf"):
+                    "https://x.co/script.py?descarga=1", "http://x.co/a.pdf", "https://ana:clave@x.co/a.pdf"):
             with self.subTest(url=url):
                 self.assertEqual(self.decidir(url)[0], frenos.BLOQUEADO)
 

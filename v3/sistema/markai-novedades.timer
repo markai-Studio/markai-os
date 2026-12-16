@@ -1,16 +1,20 @@
-# Markai OS v3 · mirar si hay una actualización de Markai (beta pública, 25/11): al rato de entrar y luego una vez al
-# día. Si el equipo estaba apagado, al entrar (Persistent). Con margen al azar, para que no pregunten todos los equipos
-# a la vez a la web de las actualizaciones.
+# Markai OS v3 · mirar si hay una actualización de Markai (beta pública, 25/11): poco después de entrar y luego cada
+# hora. Si el equipo estaba apagado, al entrar (Persistent).
+# JC 11/12 (beta 0712): la 1.1 no le salió sola en dos días. Antes se miraba UNA vez, entre 20 min y 2 h 20 después de
+# entrar: con sesiones de media hora casi nunca llegaba, y si ese único intento caía sin red (al apagar) no se volvía a
+# probar hasta el día siguiente. Ahora: a los 3 min de entrar y cada hora. No gasta más red: novedades solo baja el
+# manifiesto (< 2 KB) si hace más de 20 h del último que bajó bien; si no, sale sin tocar la red.
 [Unit]
 Description=Markai OS · mirar si hay una actualización de Markai
 PartOf=graphical-session.target
 
 [Timer]
-OnStartupSec=20min
+OnStartupSec=3min
+OnUnitActiveSec=1h
 OnCalendar=daily
 Persistent=true
-RandomizedDelaySec=2h
-AccuracySec=30min
+RandomizedDelaySec=5min
+AccuracySec=1min
 
 [Install]
 WantedBy=graphical-session.target

@@ -110,6 +110,65 @@ ARCHIVOS = {
     "espeak-ng-data/es_dict": (49252, "3fa93e251eab80838a2d6207ee58c9c847270a65fe3fae98850e0185b5a2186c"),
     "espeak-ng-data/lang/roa/es-419": (167, "ff0f84457ac40e3bcf61d6de58028312be74e0e6cbc3b742f31b3ce729c2aa0c"),
 }
+# JC 15/12 (edición en inglés): la rápida en inglés es Piper en_US-kristin-medium (la n.º 2 de las muestras, la que
+# eligió JC). Cadena limpia: entrenada desde cero con 11,5 h de audiolibros de LibriVox (dominio público), según su
+# MODEL_CARD. Revisión fijada de rhasspy/piper-voices (15/12/2026). Lee con los fonemas «en» de espeak-ng (los de su
+# .onnx.json: así sonó la muestra). Va en la ISO junto a davefx, en /usr/lib/markai/voz/piper-en; solo se usa con el
+# sistema en inglés. La natural en inglés (Kokoro, af_heart) toma de aquí los datos de espeak-ng del inglés.
+IDIOMA = (os.environ.get("MARKAI_IDIOMA") or os.environ.get("LANG") or "es")[:2].lower()
+REVISION_HF_EN = "58a8b9408e89ae616f72cdef2df05ebce43aa58d"
+_HF_EN = f"https://huggingface.co/rhasspy/piper-voices/resolve/{REVISION_HF_EN}/en/en_US/kristin/medium"
+_ESPEAK_EN = ("phontab", "phonindex", "phondata", "intonations", "en_dict", "lang/gmw/en", "lang/gmw/en-US")
+VOZ_ESPEAK_EN = "en"       # la de su .onnx.json
+VOZ_ESPEAK_KOKORO_EN = "en-us"
+RUIDO_EN = (0.667, 0.8)    # los de su .onnx.json
+PIEZAS_EN = {
+    "kristin-onnx": (f"{_HF_EN}/en_US-kristin-medium.onnx", 63531379,
+                     "5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4", "onnx"),
+    "kristin-json": (f"{_HF_EN}/en_US-kristin-medium.onnx.json", 4968,
+                     "5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c", "json"),
+    "kristin-ficha": (f"{_HF_EN}/MODEL_CARD", 479,
+                      "8c181b1d5f7d8152b914faab941fcbe6b8f0495e63e5189d6f27b8c68c8393fc", "MODEL_CARD"),
+    "espeak": (PIEZAS["espeak"][0], PIEZAS["espeak"][1], PIEZAS["espeak"][2],
+               {f"espeak-ng-data/{n}": f"espeak-ng-data/{n}" for n in _ESPEAK_EN}),
+}
+ARCHIVOS_EN = {
+    "modelo.onnx": (63531507, "f9a5c375c70ddc33ccdb3969c76a4d7cc5255ac08119a312b0034a1d07041be6"),
+    "tokens.txt": (940, "a150821b57f584b5b76219e3d26441d85b857a4ea55675eafa9168c79bdfa54c"),
+    "MODEL_CARD": (479, "8c181b1d5f7d8152b914faab941fcbe6b8f0495e63e5189d6f27b8c68c8393fc"),
+    **{f"espeak-ng-data/{n}": ARCHIVOS[f"espeak-ng-data/{n}"] for n in ("phontab", "phonindex", "phondata", "intonations")},
+    "espeak-ng-data/en_dict": (166944, "71bd330ba8a2e3e8076e631508208ef49449d6147c17b7bd2b4b1e1468292e35"),
+    "espeak-ng-data/lang/gmw/en": (140, "4605d5330801de3641c6e366d15f129ea1f5ffbce8722642aba01ace07ab9c83"),
+    "espeak-ng-data/lang/gmw/en-US": (257, "41534c2a22df5dd4f1052ff9e1a33a3ea7bff5a26b5c02bdad5ba8ddb7524704"),
+}
+SID_KOKORO_EN = 3          # af_heart (americana)
+# JC 15/12 (italiano): la rápida en italiano es Piper it_IT-serena-medium (la que eligió JC tras oír a Paola y a Serena).
+# Entrenada desde cero con «serena-synthetic-it-27h» (CC-BY-4.0, de Marco Baccarani: audio sintético hecho con
+# Qwen3-TTS, frases de Tatoeba CC BY 2.0 FR): pide atribución (CREDITOS.md, LICENCIA-piper-it_IT-serena.txt). Misma
+# revisión fijada que Kristin. Fonemas «it» de espeak-ng (los de su .onnx.json). En /usr/lib/markai/voz/piper-it.
+_HF_IT = f"https://huggingface.co/rhasspy/piper-voices/resolve/{REVISION_HF_EN}/it/it_IT/serena/medium"
+_ESPEAK_IT = ("phontab", "phonindex", "phondata", "intonations", "it_dict", "lang/roa/it")
+VOZ_ESPEAK_IT = "it"
+RUIDO_IT = (0.6, 0.4)      # los de su .onnx.json
+PIEZAS_IT = {
+    "serena-onnx": (f"{_HF_IT}/it_IT-serena-medium.onnx", 63516051,
+                    "fe4e26b2c1236e2a44d2e295cad564d94a0d8b0a9fca1ccdfd70dd4af3116eb5", "onnx"),
+    "serena-json": (f"{_HF_IT}/it_IT-serena-medium.onnx.json", 5254,
+                    "14cb4995874138b2792ae07753b5540942124761af9ae6609f9b520f28837881", "json"),
+    "serena-ficha": (f"{_HF_IT}/MODEL_CARD", 266,
+                     "1d0dbdc0182d19f6510fd3dcd2893587912a65f8cafe6da57754863f168bbe7e", "MODEL_CARD"),
+    "espeak": (PIEZAS["espeak"][0], PIEZAS["espeak"][1], PIEZAS["espeak"][2],
+               {f"espeak-ng-data/{n}": f"espeak-ng-data/{n}" for n in _ESPEAK_IT}),
+}
+ARCHIVOS_IT = {
+    "modelo.onnx": (63516179, "9b54c874b1dd040efa38594b5a655b4d576f468b25f504350f5c1b0b43318c05"),
+    "tokens.txt": (968, "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd"),
+    "MODEL_CARD": (266, "1d0dbdc0182d19f6510fd3dcd2893587912a65f8cafe6da57754863f168bbe7e"),
+    **{f"espeak-ng-data/{n}": ARCHIVOS[f"espeak-ng-data/{n}"] for n in ("phontab", "phonindex", "phondata", "intonations")},
+    "espeak-ng-data/it_dict": (152889, "111f968359c9ebe36b107a2565ba9f258bab337d3cbe37e44871980a8f21ce6b"),
+    "espeak-ng-data/lang/roa/it": (109, "0d9069eb9a96db1c55c131b2bb7d1f5255c68fbddc2199ffd3295b52519a3256"),
+}
+SID_KOKORO_IT = 35         # if_sara (italiana)
 # La natural: Kokoro-82M v1.0 int8 de sherpa-onnx (la del banco de voz, sistema/voz-banco/markai-medir-voz.sh)
 _KOKORO = "kokoro-int8-multi-lang-v1_0"
 SID_KOKORO = 28            # ef_dora (la que eligió JC; también la de las frases grabadas, v3/voz/hacer_grabadas.py)
@@ -141,6 +200,10 @@ BAJADO = D.BAJADO                 # la rápida: el mismo StateDirectory de marka
 BAJADO_NATURAL = pathlib.Path("/var/lib/markai-voz")   # la natural: el de markai-voz-natural-bajar
 LIBRERIAS = D.DE_LA_ISO / "lib"   # las del dictado: una sola copia de sherpa-onnx en el equipo
 CARPETAS = [DE_LA_ISO]
+DE_LA_ISO_EN = pathlib.Path("/usr/lib/markai/voz/piper-en")
+CARPETAS_EN = [DE_LA_ISO_EN]
+DE_LA_ISO_IT = pathlib.Path("/usr/lib/markai/voz/piper-it")
+CARPETAS_IT = [DE_LA_ISO_IT]
 CARPETAS_NATURAL = [NATURAL]
 # La medida de la natural al primer uso (JC 26/11): con una frase fija, ya cargada
 # Habla frase a frase: con un tiempo real < 1 va por delante de lo que dice; 0,8 deja margen con la IA trabajando.
@@ -165,6 +228,10 @@ def _tabla(cual):
     pruebas las cambian)."""
     if cual == "natural":
         return CARPETAS_NATURAL, ARCHIVOS_NATURAL, PIEZAS_NATURAL, BAJADO_NATURAL, "kokoro-v1"
+    if cual == "rapida_en":
+        return CARPETAS_EN, ARCHIVOS_EN, PIEZAS_EN, BAJADO, "voz-kristin-v1"
+    if cual == "rapida_it":
+        return CARPETAS_IT, ARCHIVOS_IT, PIEZAS_IT, BAJADO, "voz-serena-v1"
     return CARPETAS, ARCHIVOS, PIEZAS, BAJADO, "voz-davefx-v1"
 
 
@@ -172,6 +239,10 @@ def buscar(cual="rapida"):
     """La carpeta con esa voz, o None (también si faltan las librerías del dictado)."""
     if not D.completa(LIBRERIAS.parent, {n: v for n, v in D.ARCHIVOS.items() if n.startswith("lib/")}):
         return None
+    if cual == "rapida" and IDIOMA in ("en", "it"):   # en inglés, Kristin; en italiano, Serena; si no, la de siempre
+        propia = buscar("rapida_" + IDIOMA)
+        if propia is not None:
+            return propia
     carpetas, archivos, *_ = _tabla(cual)
     return next((c for c in carpetas if D.completa(c, archivos)), None)
 
@@ -203,7 +274,7 @@ def vetadas(carpeta):
                   if f.is_file() and not f.is_symlink() and D.huella(f) in VETADAS)
 
 
-def armar_piper(onnx, json_, destino):
+def armar_piper(onnx, json_, destino, idioma="Spanish", voz=None):
     """El .onnx y el .onnx.json de Piper (Hugging Face) → modelo.onnx y tokens.txt para sherpa-onnx, siempre los mismos
     bytes (sus huellas, en ARCHIVOS). Al modelo se le añaden al final los metadatos que lee sherpa (campo 14 de
     ModelProto, metadata_props: añadir un campo repetido al final de un protobuf es lo mismo que tenerlo dentro); el
@@ -221,7 +292,7 @@ def armar_piper(onnx, json_, destino):
     def campo(numero, datos):
         return varint(numero << 3 | 2) + varint(len(datos)) + datos
 
-    meta = [("model_type", "vits"), ("comment", "piper"), ("language", "Spanish"), ("voice", VOZ_ESPEAK),
+    meta = [("model_type", "vits"), ("comment", "piper"), ("language", idioma), ("voice", voz or VOZ_ESPEAK),
             ("has_espeak", "1"), ("n_speakers", str(int(info["num_speakers"]))),
             ("sample_rate", str(int(info["audio"]["sample_rate"])))]
     extra = b"".join(campo(14, campo(1, k.encode()) + campo(2, x.encode())) for k, x in meta)
@@ -251,7 +322,12 @@ def poner(fuentes, destino, abrir=urllib.request.urlopen, limite_bps=D.LIMITE_BP
         else:
             sueltos[que] = ruta
     if "onnx" in sueltos:
-        armar_piper(sueltos.pop("onnx"), sueltos.pop("json"), destino)
+        if cual == "rapida_en":
+            armar_piper(sueltos.pop("onnx"), sueltos.pop("json"), destino, "English", VOZ_ESPEAK_EN)
+        elif cual == "rapida_it":
+            armar_piper(sueltos.pop("onnx"), sueltos.pop("json"), destino, "Italian", VOZ_ESPEAK_IT)
+        else:
+            armar_piper(sueltos.pop("onnx"), sueltos.pop("json"), destino)
     for que, ruta in sueltos.items():   # la ficha (MODEL_CARD): tal cual
         shutil.copyfile(ruta, destino / que)
         (destino / que).chmod(0o644)
@@ -385,12 +461,19 @@ class _Sherpa:
             self.tts = None
 
 
+def ruido_de(carpeta):
+    """El ruido de la ficha de la voz de esa carpeta: Kristin y Serena el suyo; davefx (y cualquier otra) el de davefx."""
+    ficha = pathlib.Path(carpeta) / "MODEL_CARD"
+    huella = D.huella(ficha) if ficha.is_file() else None
+    return {ARCHIVOS_EN["MODEL_CARD"][1]: RUIDO_EN, ARCHIVOS_IT["MODEL_CARD"][1]: RUIDO_IT}.get(huella, RUIDO)
+
+
 class Piper(_Sherpa):
     """La rápida: davefx (VITS) con los fonemas es-419 (van en sus metadatos) y el ruido de su ficha."""
     NOMBRE = "piper-es_ES-davefx-medium"
 
-    def __init__(self, carpeta, libreria=None, hilos=HILOS, comprobar=True, ruido=RUIDO):
-        self.ruido = ruido   # (casi 0, casi 0) da siempre el mismo audio: lo usan las pruebas
+    def __init__(self, carpeta, libreria=None, hilos=HILOS, comprobar=True, ruido=None):
+        self.ruido = ruido or ruido_de(carpeta)   # (casi 0, casi 0) da siempre el mismo audio: lo usan las pruebas
         super().__init__(carpeta, libreria, hilos, comprobar)
 
     def _configurar(self, c, carpeta):
@@ -412,8 +495,17 @@ class Kokoro(_Sherpa):
         super().__init__(carpeta, libreria, hilos or max(HILOS, min(4, os.cpu_count() or 1)), comprobar)
 
     def _configurar(self, c, carpeta):
+        datos, voz = carpeta / "espeak-ng-data", VOZ_ESPEAK
+        if IDIOMA == "en":   # JC 15/12: en inglés, af_heart con los fonemas del inglés de EE. UU. (los de Kristin)
+            en = buscar("rapida_en")
+            if en is not None:
+                datos, voz, self.SID = en / "espeak-ng-data", VOZ_ESPEAK_KOKORO_EN, SID_KOKORO_EN
+        elif IDIOMA == "it":   # en italiano, if_sara con los fonemas del italiano (los de Serena)
+            it = buscar("rapida_it")
+            if it is not None:
+                datos, voz, self.SID = it / "espeak-ng-data", VOZ_ESPEAK_IT, SID_KOKORO_IT
         textos = [str(x).encode() for x in (carpeta / "model.int8.onnx", carpeta / "voices.bin",
-                                            carpeta / "tokens.txt", carpeta / "espeak-ng-data")] + [VOZ_ESPEAK.encode()]
+                                            carpeta / "tokens.txt", datos)] + [voz.encode()]
         k = c.model.kokoro
         k.model, k.voices, k.tokens, k.data_dir, k.lang = textos
         k.length_scale = 1.0
@@ -802,12 +894,14 @@ if __name__ == "__main__":
         sys.exit(limpiar(voz))
     elif orden[0] == "quitar-vieja":   # root, solo desde la actualización
         sys.exit(quitar_vieja())
-    elif orden[0] == "fabricar" and len(orden) == 3:   # la ISO: fabricar /srv/markai-fuentes CARPETA (la rápida)
+    elif orden[0] == "fabricar" and len(orden) in (3, 4):   # la ISO: fabricar /srv/markai-fuentes CARPETA [rapida_en]
         if not PUBLICAR:
             sys.exit("La voz sin internet no se publica (voz_local.PUBLICAR): no va en la ISO.")
-        poner(orden[1], orden[2], limite_bps=0)
+        cual = orden[3] if orden[3:] and orden[3] in ("rapida_en", "rapida_it") else "rapida"
+        poner(orden[1], orden[2], limite_bps=0, cual=cual)
     elif orden[0] == "comprobar" and len(orden) in (2, 3):   # la ISO: las huellas de lo que quedó dentro
-        tabla = ARCHIVOS_NATURAL if orden[2:] == ["natural"] else ARCHIVOS
+        tabla = {"natural": ARCHIVOS_NATURAL, "rapida_en": ARCHIVOS_EN, "rapida_it": ARCHIVOS_IT}.get(
+            (orden[2:] or [""])[0], ARCHIVOS)
         malos = D.comprobar(orden[1], tabla) + vetadas(orden[1])
         sys.exit(f"La voz sin internet no cuadra: {', '.join(malos)}" if malos else 0)
     elif orden[0] == "--probar":

@@ -75,7 +75,27 @@ class Huellas(unittest.TestCase):
     def test_los_parametros_de_la_muestra_de_jc(self):
         self.assertEqual(v.VOZ_ESPEAK, "es-419")
         self.assertEqual(v.RUIDO, (0.5, 0.333), "los de su ficha y los de la muestra que oyó JC")
-        self.assertEqual(v.Piper.__init__.__defaults__[-1], v.RUIDO)
+        with tempfile.TemporaryDirectory() as d:   # sin ficha (o con la de davefx): el de davefx
+            self.assertEqual(v.ruido_de(d), v.RUIDO)
+
+    def test_serena_la_que_eligio_jc(self):
+        """JC 15/12: en italiano, Serena, con sus fonemas, su ruido y los datos de espeak-ng del italiano."""
+        self.assertEqual((v.VOZ_ESPEAK_IT, v.RUIDO_IT, v.SID_KOKORO_IT), ("it", (0.6, 0.4), 35))
+        quiero = v.PIEZAS_IT["espeak"][3]
+        self.assertEqual(set(quiero.values()) | {"modelo.onnx", "tokens.txt", "MODEL_CARD"}, set(v.ARCHIVOS_IT))
+        self.assertEqual(v.PIEZAS_IT["espeak"][:3], v.PIEZAS["espeak"][:3])
+        self.assertNotEqual(v.DE_LA_ISO_IT, v.DE_LA_ISO_EN)
+
+    def test_kristin_la_que_eligio_jc(self):
+        """JC 15/12: en inglés, Kristin (la n.º 2), con sus fonemas, su ruido y sus datos de espeak-ng."""
+        self.assertEqual((v.VOZ_ESPEAK_EN, v.RUIDO_EN, v.SID_KOKORO_EN), ("en", (0.667, 0.8), 3))
+        quiero = v.PIEZAS_EN["espeak"][3]
+        self.assertEqual(set(quiero.values()) | {"modelo.onnx", "tokens.txt", "MODEL_CARD"}, set(v.ARCHIVOS_EN))
+        self.assertEqual(v.PIEZAS_EN["espeak"][:3], v.PIEZAS["espeak"][:3], "los mismos datos de espeak-ng")
+        self.assertIn(v.REVISION_HF_EN, v.PIEZAS_EN["kristin-onnx"][0])
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "MODEL_CARD").write_bytes(b"x")
+            self.assertEqual(v.ruido_de(d), v.RUIDO)
 
     def test_kokoro_la_del_banco(self):
         banco = BANCO.read_text()
@@ -648,7 +668,7 @@ class Empaquetado(unittest.TestCase):
     def test_montar_sistema(self):
         montar = (RAIZ / "sistema/montar-sistema.sh").read_text()
         self.assertIn('install -m 644 "$ORIGEN/v3/sistema/voz_local.py" "$V3/sistema/"', montar)
-        self.assertIn("{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt}", montar)
+        self.assertIn("{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-piper-en_US-kristin.txt,LICENCIA-piper-it_IT-serena.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt}", montar)
         self.assertNotIn("es_MX-ald", montar)
         self.assertIn("markai-{nucleo,dictado-local,voz-local}.socket", montar)
         self.assertRegex(montar, r'UNIDADES="[^"]*markai-voz-local\.socket')
@@ -663,11 +683,11 @@ class Empaquetado(unittest.TestCase):
         self.assertIn('cp "$T/v3/sistema/voz_local.py" "$C/sistema/"', hacer)
         self.assertIn('cp "$T"/v3/sistema/markai-voz-local.{socket,service} "$C/usuario/"', hacer)
         self.assertIn("markai-{dictado-bajar,voz-natural-bajar}.{service,timer}", hacer)
-        self.assertIn("{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt}", hacer)
+        self.assertIn("{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-piper-en_US-kristin.txt,LICENCIA-piper-it_IT-serena.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt}", hacer)
         for cosa in ("davefx-medium.onnx", "espeak-ng-data", "kokoro-int8", "es_MX-ald-medium.onnx"):
             self.assertNotIn(cosa, hacer, "los modelos no van en el archivo: se bajan")
         for cosa in ('install -m 644 "$C/sistema/voz_local.py" "$V3/sistema/" || return 1',
-                     "{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt}",
+                     "{LICENCIA-piper-es_ES-davefx.txt,LICENCIA-piper-en_US-kristin.txt,LICENCIA-piper-it_IT-serena.txt,LICENCIA-espeak-ng.txt,LICENCIA-kokoro.txt}",
                      'rm -f "$V3/sistema/modelos/LICENCIA-piper-es_MX-ald.txt"',
                      "systemctl --global enable markai-voz-local.socket", '"$V3/sistema/voz_local.py"',
                      'python3 -I "$V3/sistema/voz_local.py" quitar-vieja',
