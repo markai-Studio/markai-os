@@ -14,7 +14,7 @@
   Sistema operativo agéntico, libre y gratis, basado en Kubuntu: un agente que te habla, te escucha y hace las cosas por ti.
 </p>
 
-<p align="center"><a href="README.md">English</a> · <b>Español</b></p>
+<p align="center"><a href="README.md">English</a> · <b>Español</b> · <a href="README.it.md">Italiano</a></p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0-blue" alt="Licencia GPL-3.0"></a>
@@ -43,16 +43,18 @@ Un agente de IA que puede tocar tu equipo también puede equivocarse o dejarse e
 
 ## Seguro por diseño
 
-La IA solo propone; cada acción pasa por `decidir()` en [`agente/frenos.py`](agente/frenos.py) antes de tocar nada. Tres niveles, en código:
+La IA solo propone; cada acción pasa por `decidir()` en [`v3/nucleo/frenos.py`](v3/nucleo/frenos.py) antes de tocar nada. Niveles, en código:
 - **Libre:** lo cotidiano y lo reversible (lo borrado va a la papelera).
-- **Con tu «sí»:** lo crítico, como instalar un programa («¿lo hago?»).
-- **Nunca:** borrar tu carpeta entera, abrir una terminal, tocar archivos de claves, salir de tu carpeta de trabajo. Ni con tu «sí».
+- **Con tu «sí»:** lo importante, como instalar un programa («¿lo hago?»).
+- **Solo con el botón o un código:** lo muy delicado.
+- **Nunca:** borrar tu carpeta entera, tocar archivos de claves, manejar contraseñas ni pagos. Ni con tu «sí».
+- **La terminal:** nunca abre una ventana de terminal. Ejecuta una orden cada vez, a la vista entera y solo con tu «sí»; lo delicado o de administrador, con un código que cambia cada vez. Los archivos, solo dentro de tu carpeta personal y tu memoria USB.
 
 Lo que lee fuera (una web, un correo) nunca cuenta como orden.
 
 ## Con o sin internet
 
-Lo básico lo hace en tu propio ordenador y, así, lo que le pides no sale de tu PC.
+Lo de cada día lo resuelve en tu propio ordenador, sin ningún servicio de internet.
 Con internet va mejor: al instalar conectas tu cuenta **gratis** de **Groq** o **Gemini** y contesta mucho más rápido
 y entiende más (lo que le pidas a esa IA pasa por su servicio). Además te avisa cuando hay una actualización.
 

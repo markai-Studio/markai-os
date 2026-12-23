@@ -14,7 +14,7 @@
   A free, open-source Linux distro based on Kubuntu, with a voice agent at its core. Its safety brakes live in code, not in the AI.
 </p>
 
-<p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
+<p align="center"><b>English</b> · <a href="README.es.md">Español</a> · <a href="README.it.md">Italiano</a></p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
@@ -44,16 +44,18 @@ An AI agent that can touch your computer can also get things wrong, or be tricke
 
 ## Security by design
 
-The AI only proposes. Every action goes through `decidir()` in [`agente/frenos.py`](agente/frenos.py) before anything is touched. Three levels, enforced in code:
+The AI only proposes. Every action goes through `decidir()` in [`v3/nucleo/frenos.py`](v3/nucleo/frenos.py) before anything is touched. Levels, enforced in code:
 - **Free:** everyday and reversible actions (deleted files go to the trash first).
-- **Needs your "yes":** critical actions, like installing a program.
-- **Never:** deleting your whole folder, opening a terminal, touching key or password files, leaving your work folder. Not even with your "yes".
+- **Needs your "yes":** important actions, like installing a program.
+- **Button or one-time code only:** the most delicate ones.
+- **Never:** deleting your whole folder, touching key or password files, handling passwords or payments. Not even with your "yes".
+- **Terminal:** it never opens a terminal window. It runs one command at a time, shown in full, after your "yes"; anything risky or as root needs a one-time code. File actions stay inside your home folder and your USB drive.
 
-Anything it reads from outside (a web page, an email) is never treated as an order. Read the code — it's short.
+Anything it reads from outside (a web page, an email) is never treated as an order. Read the code.
 
 ## Online or offline
 
-The basics run on your own computer, so what you ask stays on your PC. Online it's better: during setup you can connect a **free** Groq or Gemini account and it answers much faster (what you ask that AI goes through their service). It also tells you when there's an update.
+Everyday tasks are handled on your own computer, without any online service. Online it's better: during setup you can connect a **free** Groq or Gemini account and it answers much faster (what you ask that AI goes through their service). It also tells you when there's an update.
 
 ## Download
 
